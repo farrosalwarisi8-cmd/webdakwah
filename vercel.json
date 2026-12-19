@@ -4,8 +4,7 @@
     "api": {
       "root": "apps/api",
       "framework": "nestjs",
-      "entrypoint": "src/main.ts",
-      "outputDirectory": ".",
+      "entrypoint": "vercel-entry.js",
       "installCommand": "pnpm install --frozen-lockfile",
       "buildCommand": "pnpm --filter @webdakwah/shared build && pnpm --filter api build"
     },
