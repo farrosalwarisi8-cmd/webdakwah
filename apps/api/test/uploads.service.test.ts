@@ -76,11 +76,11 @@ describe('UploadsService', () => {
 
   it('tidak mencatat kuota bila presign gagal', async () => {
     const { quota, storage, service } = createService();
-    storage.createPresignedPut.mockRejectedValue(new Error('R2 belum diatur'));
+    storage.createPresignedPut.mockRejectedValue(new Error('Storage belum diatur'));
 
     await expect(
       service.createPresignedUpload(profile, { contentType: 'audio/mpeg', size: 1024 }),
-    ).rejects.toThrow('R2 belum diatur');
+    ).rejects.toThrow('Storage belum diatur');
     expect(quota.record).not.toHaveBeenCalled();
   });
 });

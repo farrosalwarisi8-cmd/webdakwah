@@ -57,10 +57,10 @@ export function renderContentBody(body: string): string {
 }
 
 /**
- * Ekstraks semua URL R2 (untuk gambar, audio, video, dan objek tanpa `mediaUrl` lengkap)
- * dari konten HTML mentah.
+ * Ekstrak semua URL media (gambar, audio, video) dari konten HTML mentah.
+ * URL eksternal ikut terbawa; pemilik penyimpanan disaring oleh server.
  */
-export function extractR2Urls(html: string): string[] {
+export function extractMediaUrls(html: string): string[] {
   if (typeof html !== 'string') return [];
 
   const found = new Set<string>();
@@ -97,7 +97,7 @@ export function extractR2Urls(html: string): string[] {
     const srcset = attribs.srcset;
 
     if (typeof src === 'string' && src.trim()) {
-      if (isR2PublicUrl(src.trim())) {
+      if (isHttpUrl(src.trim())) {
         found.add(src.trim());
       }
     }
@@ -107,7 +107,7 @@ export function extractR2Urls(html: string): string[] {
     if (typeof srcset === 'string' && srcset.trim()) {
       for (const candidate of srcset.split(',')) {
         const urlCandidate = candidate.trim().split(/\s+/)[0];
-        if (urlCandidate && isR2PublicUrl(urlCandidate)) {
+        if (urlCandidate && isHttpUrl(urlCandidate)) {
           found.add(urlCandidate);
         }
       }
@@ -117,14 +117,8 @@ export function extractR2Urls(html: string): string[] {
   return Array.from(found);
 }
 
-/**
- * True bila URL mengarah ke objek media R2/Cloudflare (host resmi, R2 dev).
- *
- * URL eksternal (YouTube, Spotify, dst.) tidak dipetakan ke R2 sehingga tidak
- * pernah dihapus oleh alur pembersihan ini. Susun daftar host ini saat
- * mengonfigurasi bucket media pada proyek, jangan sesuaikan aturan ini.
- */
-export function isR2PublicUrl(value: string): boolean {
+/** True bila nilai adalah URL http/https yang valid. */
+function isHttpUrl(value: string): boolean {
   if (typeof value !== 'string') return false;
 
   const trimmed = value.trim();
@@ -132,20 +126,10 @@ export function isR2PublicUrl(value: string): boolean {
     return false;
   }
 
-  let hostname: string;
   try {
-    hostname = new URL(trimmed).hostname.toLowerCase();
+    new URL(trimmed);
+    return true;
   } catch {
     return false;
   }
-
-  if (hostname.endsWith('.r2.cloudflarestorage.com')) {
-    return true;
-  }
-
-  if (hostname.endsWith('.r2.dev')) {
-    return true;
-  }
-
-  return false;
 }

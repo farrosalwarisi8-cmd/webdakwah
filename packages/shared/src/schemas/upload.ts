@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Jenis berkas media yang boleh diunggah langsung ke R2. */
+/** Jenis berkas media yang boleh diunggah langsung ke Supabase Storage. */
 export const UPLOAD_MIME_TYPES = [
   'audio/mpeg',
   'audio/mp4',

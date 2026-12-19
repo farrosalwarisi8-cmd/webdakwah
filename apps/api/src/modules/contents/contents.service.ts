@@ -10,8 +10,7 @@ import {
   canWriteContent,
   contentInputSchema,
   contentRejectSchema,
-  extractR2Urls,
-  isR2PublicUrl,
+  extractMediaUrls,
   type ContentInput,
   type ContentListQuery,
   type ContentStatus,
@@ -20,7 +19,6 @@ import {
   type Permission,
 } from '@webdakwah/shared';
 import { randomUUID } from 'node:crypto';
-import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 
 import { sanitizeContentBody, sanitizeContentBodyForRead } from '../../common/content-html.js';
 import type { AuthProfile } from '../auth/auth.types.js';
@@ -350,60 +348,21 @@ export class ContentsService {
       select: CONTENT_DETAIL_SELECT,
     });
 
-    // Bandingkan URL R2 dari mediaUrl dan isi lama vs baru. Hanya URL R2 milik
-    // bucket ini dan berada di folder  yang akan dihapus.
-    // Penghapusan selalu best-effort: kegagalan storage tidak menggagalkan aksi utama.
-    const r2UrlsForDeleted = new Set<string>();
+    // Hapus objek media lama yang tidak lagi dipakai mediaUrl/isi baru.
+    // Hanya objek milik bucket ini di folder penulis yang disentuh, dan
+    // penghapusan selalu best-effort.
+    const newBody = sanitizeContentBody(input.body);
+    const newUrls = new Set<string>([
+      ...(mediaUrl ? [mediaUrl] : []),
+      ...extractMediaUrls(String(newBody)),
+    ]);
+    const oldUrls = [
+      ...(row.mediaUrl ? [row.mediaUrl] : []),
+      ...extractMediaUrls(String(row.body ?? '')),
+    ];
+    const orphanedUrls = Array.from(new Set(oldUrls.filter((url) => !newUrls.has(url))));
 
-    // URL R2 dari mediaUrl lama
-    if (row.mediaUrl && isR2PublicUrl(row.mediaUrl)) {
-      r2UrlsForDeleted.add(row.mediaUrl);
-    }
-
-    // URL R2 dari isi lama
-    for (const url of extractR2Urls(String(row.body ?? ''))) {
-      if (isR2PublicUrl(url)) {
-        r2UrlsForDeleted.add(url);
-      }
-    }
-
-    // URL R2 dari mediaUrl baru
-    if (mediaUrl && isR2PublicUrl(mediaUrl)) {
-      r2UrlsForDeleted.add(mediaUrl);
-    }
-
-    // URL R2 dari isi baru
-    for (const url of extractR2Urls(String(sanitizeContentBody(input.body)))) {
-      if (isR2PublicUrl(url)) {
-        r2UrlsForDeleted.add(url);
-      }
-    }
-
-    // Hapus URL R2 yang terlepas (ada di lama tapi tidak di baru)
-    const oldUrls = new Set<string>();
-    if (row.mediaUrl && isR2PublicUrl(row.mediaUrl)) {
-      oldUrls.add(row.mediaUrl);
-    }
-    for (const url of extractR2Urls(String(row.body ?? ''))) {
-      if (isR2PublicUrl(url)) {
-        oldUrls.add(url);
-      }
-    }
-
-    for (const url of extractR2Urls(String(sanitizeContentBody(input.body)))) {
-      if (isR2PublicUrl(url)) {
-        oldUrls.delete(url);
-      }
-    }
-
-    if (mediaUrl && isR2PublicUrl(mediaUrl)) {
-      oldUrls.delete(mediaUrl);
-    }
-
-    const orphanedUrls = Array.from(oldUrls);
-    if (orphanedUrls.length > 0) {
-      await this.deleteR2ObjectsIfOwned(orphanedUrls, row.authorId);
-    }
+    await this.deleteMediaObjectsIfOwned(orphanedUrls, row.authorId);
 
     await this.taxonomy?.cleanupOrphanTags();
 
@@ -485,33 +444,26 @@ export class ContentsService {
 
     await this.prisma.content.delete({ where: { id } });
 
-    // Hapus URL R2 yang terkait (mediaUrl + URL dalam isi body).
-    // Hanya URL milik bucket ini dan berada di folder media/<pemilik-konten>/ yang
-    // akan dihapus. Penghapusan selalu best-effort.
-    const r2UrlsForDeleted = new Set<string>();
-    if (row.mediaUrl && isR2PublicUrl(row.mediaUrl)) {
-      r2UrlsForDeleted.add(row.mediaUrl);
-    }
-    for (const url of extractR2Urls(String(row.body ?? ''))) {
-      if (isR2PublicUrl(url)) {
-        r2UrlsForDeleted.add(url);
-      }
-    }
-    if (r2UrlsForDeleted.size > 0) {
-      await this.deleteR2ObjectsIfOwned(Array.from(r2UrlsForDeleted), row.authorId);
-    }
+    // Hapus objek media terkait (mediaUrl + URL dalam isi body).
+    // Hanya URL milik bucket ini di folder media/<pemilik-konten>/ yang akan
+    // dihapus. Penghapusan selalu best-effort.
+    const mediaUrls = [
+      ...(row.mediaUrl ? [row.mediaUrl] : []),
+      ...extractMediaUrls(String(row.body ?? '')),
+    ];
+
+    await this.deleteMediaObjectsIfOwned(mediaUrls, row.authorId);
 
     await this.taxonomy?.cleanupOrphanTags();
 
     return { ok: true };
   }
 
-  /** Hapus seluruh isi HTML konten dan lepaskan objek R2 yang terkait.
+  /** Hapus seluruh isi HTML konten dan lepaskan objek media yang terkait.
    *
-   * Body (dan transcript) dikosongkan, serta URL R2 di dalam isi
-   * (baik yang ada di  maupun yang bersembunyi di HTML) dibersihkan.
-   * Penghapusan objek R2 selalu best-effort: kegagalan storage tidak
-   * menggagalkan aksi utama.
+   * Body (dan transcript) dikosongkan, serta URL media di dalam isi
+   * dibersihkan. Penghapusan objek selalu best-effort: kegagalan storage
+   * tidak menggagalkan aksi utama.
    */
   async purge(profile: AuthProfile, id: string) {
     const row = await this.findOwnedRow(id, profile);
@@ -525,44 +477,19 @@ export class ContentsService {
       },
     });
 
-    const r2UrlsForDeleted = new Set<string>();
-    for (const url of extractR2Urls(String(row.body ?? ''))) {
-      if (isR2PublicUrl(url)) {
-        r2UrlsForDeleted.add(url);
-      }
-    }
+    const mediaUrls = extractMediaUrls(String(row.body ?? ''));
 
-    await this.deleteR2ObjectsIfOwned(Array.from(r2UrlsForDeleted), row.authorId);
+    await this.deleteMediaObjectsIfOwned(mediaUrls, row.authorId);
   }
 
-  /** Hapus objek R2 terkait, hanya untuk URL milik bucket ini dan berada di . Penghapusan selalu best-effort. */
-  private async deleteR2ObjectsIfOwned(publicUrls: string[], ownerId: string): Promise<void> {
+  /** Hapus objek media terkait lewat StorageService (best-effort). */
+  private async deleteMediaObjectsIfOwned(publicUrls: string[], ownerId: string): Promise<void> {
     if (!this.storage?.isConfigured || publicUrls.length === 0) {
       return;
     }
 
-    const client = this.storage.getClient;
-    const bucket = this.storage.bucketName;
-    const prefix = 'media/' + ownerId + '/';
-
     for (const url of publicUrls) {
-      const parsed = new URL(url);
-      const key = parsed.pathname.replace(/^\/+/, '').split('/').filter(Boolean).join('/');
-      // Hanya hapus jika key dimulai dengan prefix 'media/<ownerId>/'
-      if (!key.startsWith(prefix)) {
-        continue;
-      }
-
-      try {
-        await client.send(new DeleteObjectCommand({
-          Bucket: bucket,
-          Key: key,
-        }));
-      } catch (err) {
-        // Log error, lanjutkan ke URL berikutnya.
-        // Gagal hapus satu objek tidak menggagalkan aksi utama.
-        console.error('Gagal menghapus objek R2:', url, err);
-      }
+      await this.storage.deleteByPublicUrl(url, ownerId);
     }
   }
 

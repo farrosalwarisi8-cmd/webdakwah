@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { registerVideoAllowedHost } from '@webdakwah/shared';
 import type { UploadMimeType, UploadRequest } from '@webdakwah/shared';
 
-const PRESIGN_EXPIRES_SEC = 600;
+/** Signed upload URL Supabase berlaku 2 jam. */
+const SIGNED_UPLOAD_EXPIRES_SEC = 7200;
+const DEFAULT_BUCKET = 'media';
 
 const FILE_EXTENSIONS: Record<UploadMimeType, string> = {
   'audio/mpeg': 'mp3',
@@ -23,15 +24,16 @@ const FILE_EXTENSIONS: Record<UploadMimeType, string> = {
 };
 
 interface StorageSettings {
-  client: S3Client;
+  client: SupabaseClient;
   bucket: string;
   publicBaseUrl: string;
 }
 
 /**
- * Satu-satunya tempat konfigurasi R2/S3. Presign dipakai editor, sedangkan
- * penghapusan dipakai alur konten. Penghapusan selalu best-effort: kegagalan
- * storage tidak boleh menggagalkan aksi utama.
+ * Satu-satunya tempat konfigurasi penyimpanan media (Supabase Storage).
+ * Presign dipakai editor, sedangkan penghapusan dipakai alur konten.
+ * Penghapusan selalu best-effort: kegagalan storage tidak boleh menggagalkan
+ * aksi utama.
  */
 @Injectable()
 export class StorageService {
@@ -39,37 +41,28 @@ export class StorageService {
   private readonly settings: StorageSettings | null;
 
   constructor(config: ConfigService) {
-    const accountId = config.get<string>('R2_ACCOUNT_ID');
-    const accessKeyId = config.get<string>('R2_ACCESS_KEY_ID');
-    const secretAccessKey = config.get<string>('R2_SECRET_ACCESS_KEY');
-    const bucket = config.get<string>('R2_BUCKET_NAME');
-    const publicBaseUrl = config.get<string>('R2_PUBLIC_BASE_URL');
-    const customEndpoint = config.get<string>('R2_ENDPOINT');
+    const supabaseUrl = config.get<string>('SUPABASE_URL');
+    const serviceRoleKey = config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
+    const bucket = config.get<string>('SUPABASE_STORAGE_BUCKET') || DEFAULT_BUCKET;
 
-    if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !publicBaseUrl) {
+    if (!supabaseUrl || !serviceRoleKey) {
       this.settings = null;
       return;
     }
 
-    // Arahkan host R2/CDN yang menjadi tempat unggah berkas video ke daftar
-    // domain yang diizinkan, supaya isi media dari bucket ini tetap disetujui
-    // saat disaring sebagai sumber VIDEO.
-    registerVideoAllowedHost(new URL(publicBaseUrl).hostname);
+    const baseUrl = supabaseUrl.replace(/\/+$/, '');
+    const client = createClient(baseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    // Host Supabase menjadi tempat unggah berkas video, jadi harus ada di
+    // daftar domain yang diizinkan saat isi disaring sebagai VIDEO.
+    registerVideoAllowedHost(new URL(baseUrl).hostname);
 
     this.settings = {
-      client: new S3Client({
-        region: 'auto',
-        endpoint: customEndpoint ?? `https://${accountId}.r2.cloudflarestorage.com`,
-        // MinIO dan endpoint S3 kustom umumnya memakai path-style.
-        forcePathStyle: Boolean(customEndpoint),
-        credentials: { accessKeyId, secretAccessKey },
-        // SDK baru menambahkan checksum CRC32 body kosong ke URL presign,
-        // sehingga unggahan berkas asli bisa ditolak. Hanya hitung bila wajib.
-        requestChecksumCalculation: 'WHEN_REQUIRED',
-        responseChecksumValidation: 'WHEN_REQUIRED',
-      }),
+      client,
       bucket,
-      publicBaseUrl: publicBaseUrl.replace(/\/+$/, ''),
+      publicBaseUrl: `${baseUrl}/storage/v1/object/public/${bucket}`,
     };
   }
 
@@ -77,50 +70,38 @@ export class StorageService {
     return this.settings !== null;
   }
 
-  /** Public accessor for the R2 bucket name (required by ContentsService R2 cleanup logic). */
-  get bucketName(): string {
-    return this.settings?.bucket ?? '';
-  }
-
-  /** Public accessor for the S3 client (required by ContentsService R2 cleanup logic). */
-  get getClient(): S3Client {
-    return this.settings!.client;
-  }
-
   async createPresignedPut(profileId: string, input: UploadRequest) {
     if (!this.settings) {
       throw new ServiceUnavailableException(
-        'Unggah media belum dikonfigurasi di server (R2_ACCOUNT_ID, kredensial, bucket, dan URL publik).',
+        'Unggah media belum dikonfigurasi di server (SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY).',
       );
     }
 
     const extension = FILE_EXTENSIONS[input.contentType];
     const key = `media/${profileId}/${randomUUID()}.${extension}`;
-    const command = new PutObjectCommand({
-      Bucket: this.settings.bucket,
-      Key: key,
-      ContentType: input.contentType,
-      ContentLength: input.size,
-    });
 
-    const uploadUrl = await getSignedUrl(this.settings.client, command, {
-      expiresIn: PRESIGN_EXPIRES_SEC,
-      // Jenis berkas ikut ditandatangani agar isi tidak bisa diganti tipenya.
-      signableHeaders: new Set(['content-type']),
-    });
+    const { data, error } = await this.settings.client.storage
+      .from(this.settings.bucket)
+      .createSignedUploadUrl(key);
+
+    if (error || !data?.signedUrl) {
+      throw new ServiceUnavailableException(
+        `Gagal menyiapkan URL unggah Supabase Storage: ${error?.message ?? 'tidak ada URL'}`,
+      );
+    }
 
     return {
-      uploadUrl,
+      uploadUrl: data.signedUrl,
       publicUrl: `${this.settings.publicBaseUrl}/${key}`,
       key,
-      expiresIn: PRESIGN_EXPIRES_SEC,
+      expiresIn: SIGNED_UPLOAD_EXPIRES_SEC,
     };
   }
 
   /**
    * Hapus objek hanya bila URL benar-benar milik bucket ini dan berada di
    * folder `media/<pemilik-konten>/`. URL eksternal atau folder pengguna lain
-   * tidak pernah disentuh. Mengembalikan `true` bila penghapusan dikirim.
+   * tidak pernah disentuh. Mengembalikan `true` bila penghapusan berhasil.
    */
   async deleteByPublicUrl(publicUrl: string, ownerId: string): Promise<boolean> {
     if (!this.settings) {
@@ -136,22 +117,35 @@ export class StorageService {
     let key: string;
 
     try {
-      key = new URL(publicUrl).pathname.replace(/^\/+/, '');
+      const basePath = new URL(publicBaseUrl).pathname.replace(/\/+$/, '');
+      const pathname = new URL(publicUrl).pathname;
+
+      if (!pathname.startsWith(`${basePath}/`)) {
+        return false;
+      }
+
+      key = decodeURIComponent(pathname.slice(basePath.length + 1));
     } catch {
       return false;
     }
 
-    if (!key.startsWith(`media/${ownerId}/`) || key.length <= `media/${ownerId}/`.length) {
+    const prefix = `media/${ownerId}/`;
+
+    if (!key.startsWith(prefix) || key.length <= prefix.length) {
       return false;
     }
 
     try {
-      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      const { error } = await client.storage.from(bucket).remove([key]);
+
+      if (error) {
+        throw new Error(error.message);
+      }
 
       return true;
     } catch (error) {
       this.logger.warn(
-        `Gagal menghapus objek R2 "${key}": ${
+        `Gagal menghapus objek Supabase Storage "${key}": ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

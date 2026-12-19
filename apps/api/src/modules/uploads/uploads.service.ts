@@ -6,7 +6,8 @@ import { StorageService } from '../storage/storage.service.js';
 import { UploadQuotaService } from './upload-quota.service.js';
 
 /**
- * Menerbitkan URL PUT sementara supaya browser mengunggah langsung ke R2.
+ * Menerbitkan URL PUT sementara supaya browser mengunggah langsung ke
+ * Supabase Storage.
  * Berkas tidak melewati API, jadi batas body 1 MB tetap aman.
  */
 @Injectable()

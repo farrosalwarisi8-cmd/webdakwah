@@ -102,8 +102,7 @@ export default function PrivasiPage() {
               serta pemulihan kata sandi.
             </>,
             <>
-              <strong>Penyimpanan objek (mis. Cloudflare R2)</strong> — berkas media yang diunggah
-              kontributor dan admin.
+              <strong>Supabase Storage</strong> — berkas media yang diunggah kontributor dan admin.
             </>,
             <>
               <strong>Penyedia hosting</strong> — menjalankan situs web dan API.

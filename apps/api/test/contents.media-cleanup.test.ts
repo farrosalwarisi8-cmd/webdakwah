@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthProfile } from '../src/modules/auth/auth.types.js';
 import { ContentsService } from '../src/modules/contents/contents.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import type { StorageService } from '../src/modules/storage/storage.service.js';
 
 const CONTENT_ID = '33333333-3333-4333-8333-333333333333';
 const OWNER_ID = '11111111-1111-4111-8111-111111111111';
-const OLD_URL = `https://media.example.r2.cloudflarestorage.com/media/${OWNER_ID}/lama.mp3`;
-const NEW_URL = `https://media.example.r2.cloudflarestorage.com/media/${OWNER_ID}/baru.mp3`;
-const IMG_URL = `https://media.example.r2.cloudflarestorage.com/media/${OWNER_ID}/gambar.png`;
+const PUBLIC_BASE = 'https://proyek.supabase.co/storage/v1/object/public/media';
+const OLD_URL = `${PUBLIC_BASE}/media/${OWNER_ID}/lama.mp3`;
+const NEW_URL = `${PUBLIC_BASE}/media/${OWNER_ID}/baru.mp3`;
+const IMG_URL = `${PUBLIC_BASE}/media/${OWNER_ID}/gambar.png`;
 
 const owner: AuthProfile = {
   id: OWNER_ID,
@@ -61,106 +63,108 @@ function createService(row: typeof baseRow = baseRow) {
       delete: vi.fn().mockResolvedValue({ id: CONTENT_ID }),
     },
   };
+  const storage = {
+    isConfigured: true,
+    deleteByPublicUrl: vi.fn().mockResolvedValue(true),
+  };
 
   const service = new ContentsService(
     prisma as unknown as PrismaService,
     undefined,
+    storage as unknown as StorageService,
     undefined,
-    undefined,
-  ) as ContentsService & {
-    deleteR2ObjectsIfOwned: (urls: string[], ownerId: string) => Promise<void>;
-  };
+  );
 
-  // Spy on deleteR2ObjectsIfOwned so tests can assert its arguments
-  vi.spyOn(ContentsService.prototype as any, 'deleteR2ObjectsIfOwned').mockResolvedValue(undefined);
-
-  return { prisma, service };
+  return { prisma, storage, service };
 }
 
-describe('ContentsService — pembersihan media R2', () => {
+describe('ContentsService — pembersihan media Supabase Storage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('menghapus objek R2 lama saat media diganti', async () => {
-    const { service } = createService(baseRow);
+  it('menghapus objek lama saat media diganti', async () => {
+    const { service, storage } = createService(baseRow);
 
     await service.update(owner, CONTENT_ID, input(NEW_URL));
 
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([OLD_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledTimes(1);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(OLD_URL, OWNER_ID);
   });
 
-  it('menghapus objek R2 lama saat tautan media dikosongkan', async () => {
-    const { service } = createService(baseRow);
+  it('menghapus objek lama saat tautan media dikosongkan', async () => {
+    const { service, storage } = createService(baseRow);
 
     await service.update(owner, CONTENT_ID, input('   '));
 
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([OLD_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(OLD_URL, OWNER_ID);
   });
 
   it('tidak menghapus saat media tetap sama', async () => {
-    const { service } = createService(baseRow);
+    const { service, storage } = createService(baseRow);
 
     await service.update(owner, CONTENT_ID, input(OLD_URL));
 
-    expect(service.deleteR2ObjectsIfOwned).not.toHaveBeenCalled();
+    expect(storage.deleteByPublicUrl).not.toHaveBeenCalled();
   });
 
   it('menghapus objek untuk folder milik penulis konten, bukan pemanggil', async () => {
-    const { service } = createService(baseRow);
+    const { service, storage } = createService(baseRow);
 
     await service.update(admin, CONTENT_ID, input(NEW_URL));
 
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([OLD_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(OLD_URL, OWNER_ID);
   });
 
   it('menghapus objek saat konten dihapus', async () => {
-    const { service, prisma } = createService(baseRow);
+    const { service, prisma, storage } = createService(baseRow);
 
     await service.remove(owner, CONTENT_ID);
 
     expect(prisma.content.delete).toHaveBeenCalledWith({ where: { id: CONTENT_ID } });
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([OLD_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(OLD_URL, OWNER_ID);
   });
 
   it('tidak menghapus objek saat konten terbit tidak boleh dihapus', async () => {
-    const { service } = createService({ ...baseRow, status: 'PUBLISHED' });
+    const { service, storage } = createService({ ...baseRow, status: 'PUBLISHED' });
 
     await expect(service.remove(admin, CONTENT_ID)).rejects.toBeInstanceOf(ForbiddenException);
 
-    expect(service.deleteR2ObjectsIfOwned).not.toHaveBeenCalled();
+    expect(storage.deleteByPublicUrl).not.toHaveBeenCalled();
   });
 
-  it('menghapus objek R2 dari isi saat konten dihapus', async () => {
+  it('menghapus objek media dari isi saat konten dihapus', async () => {
     const row = {
       ...baseRow,
       body: '<p>Gambar <img src="' + IMG_URL + '" alt="G"></p>',
     };
-    const { service } = createService(row);
+    const { service, storage } = createService(row);
 
     await service.remove(owner, CONTENT_ID);
 
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([OLD_URL, IMG_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(OLD_URL, OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(IMG_URL, OWNER_ID);
   });
 
-  it('menghapus objek R2 dari isi saat media diganti', async () => {
+  it('menghapus objek media dari isi saat media diganti', async () => {
     const row = {
       ...baseRow,
-      body: '<p>Kajian <audio src="https://media.example.r2.cloudflarestorage.com/media/' + OWNER_ID + '/lama.mp3">',
+      body: '<p>Kajian <audio src="' + OLD_URL + '">',
     };
-    const { service } = createService(row);
+    const { service, storage } = createService(row);
 
     await service.update(owner, CONTENT_ID, input(NEW_URL));
 
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([OLD_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledTimes(1);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(OLD_URL, OWNER_ID);
   });
 
-  it('purge mengosongkan body dan melepas objek R2 dari isi', async () => {
+  it('purge mengosongkan body dan melepas objek media dari isi', async () => {
     const row = {
       ...baseRow,
       body: '<p><img src="' + IMG_URL + '"></p>',
     };
-    const { service, prisma } = createService(row);
+    const { service, prisma, storage } = createService(row);
 
     await service.purge(owner, CONTENT_ID);
 
@@ -169,6 +173,6 @@ describe('ContentsService — pembersihan media R2', () => {
         data: { body: '', transcript: null },
       }),
     );
-    expect(service.deleteR2ObjectsIfOwned).toHaveBeenCalledWith([IMG_URL], OWNER_ID);
+    expect(storage.deleteByPublicUrl).toHaveBeenCalledWith(IMG_URL, OWNER_ID);
   });
 });

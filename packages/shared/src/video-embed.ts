@@ -155,7 +155,7 @@ export function getVideoEmbed(value: string): VideoEmbed | null {
 }
 
 /**
- * Host eksternal yang dianggap aman untuk berkas video langsung (upload R2/CDN).
+ * Host eksternal yang dianggap aman untuk berkas video langsung (upload penyimpanan/CDN).
  * Awalnya berisi host penyedia video; backend menambahkan domain upload.
  */
 export const VIDEO_ALLOWED_HOSTS = new Set<string>([
@@ -177,7 +177,7 @@ export function registerVideoAllowedHost(host: string): void {
   VIDEO_ALLOWED_HOSTS.add(host.toLowerCase());
 }
 
-/** Berkas video yang diunggah ke R2 dan diputar dengan elemen `<video>`. */
+/** Berkas video yang diunggah ke penyimpanan dan diputar dengan elemen `<video>`. */
 export function isDirectVideoFileUrl(value: string): boolean {
   const url = parseUrlSumber(value.trim());
   if (!url) return false;
@@ -195,7 +195,7 @@ export function isSupportedVideoSource(value: string): boolean {
   if (getVideoEmbed(value) !== null) return true;
 
   // Berkas langsung diizinkan hanya bila di-host dari domain yang disetujui
-  // (upload R2/CDN), bukan dari domain asing penulis/serangan.
+  // (upload penyimpanan/CDN), bukan dari domain asing penulis/serangan.
   if (isDirectVideoFileUrl(value)) {
     return VIDEO_ALLOWED_HOSTS.has(hostDari(url));
   }

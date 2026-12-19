@@ -17,8 +17,8 @@ describe('video embed host allowlist', () => {
     registerVideoAllowedHost('instagram.com');
     registerVideoAllowedHost('www.instagram.com');
 
-    // Simulasikan register host R2/CDN (seperti StorageService di API saat
-    // R2_PUBLIC_BASE_URL di-set; lihat storage.service.test.ts).
+    // Simulasikan register host penyimpanan/CDN (seperti StorageService di API
+    // saat SUPABASE_URL di-set; lihat storage.service.test.ts).
     registerVideoAllowedHost('media.contoh.test');
   });
 

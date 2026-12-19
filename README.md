@@ -18,7 +18,7 @@ Konten ditulis oleh **Kontributor**, lalu ditinjau dan diterbitkan oleh **Admin*
 | Frontend        | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4 |
 | Backend         | NestJS 12 + Fastify                                            |
 | Database & Auth | Supabase (Postgres + Auth), Prisma 7                           |
-| Media           | Cloudflare R2 dengan presigned URL                             |
+| Media           | Supabase Storage dengan signed upload URL                      |
 | Deploy          | Vercel multi-service (web + API dalam satu proyek)             |
 
 ## Struktur Folder
@@ -128,7 +128,7 @@ Status konten: `DRAFT → PENDING_REVIEW → PUBLISHED`, dengan `REJECTED → DR
 - Bila belum ada kategori sama sekali, formulir konten menampilkan tautan ke `/dashboard/taksonomi`
   untuk admin, dan pesan "Belum ada kategori, hubungi admin." untuk kontributor.
 - Slug dibuat otomatis dari judul dengan sufiks acak, jadi tidak perlu diisi manual.
-- Audio, video, dan gambar bisa diunggah dari editor ke Cloudflare R2, atau tetap memakai
+- Audio, video, dan gambar bisa diunggah dari editor ke Supabase Storage, atau tetap memakai
   tautan http/https. Batas: audio 50 MB (MP3, M4A, AAC, OGG), video 200 MB (MP4, WebM), dan
   gambar 5 MB (JPEG, PNG, WebP, GIF). SVG sengaja tidak diterima untuk gambar isi.
 - Konten audio dapat memiliki transkrip teks polos hingga 100.000 karakter. Transkrip hanya
@@ -183,7 +183,7 @@ Endpoint API (semua butuh Bearer token):
 | `GET /api/contents/managed`           | Daftar terbit/arsip (admin saja)                              |
 | `POST /api/contents/:id/archive`      | Arsipkan konten terbit (admin saja)                           |
 | `POST /api/contents/:id/unarchive`    | Pulihkan konten arsip (admin saja)                            |
-| `POST /api/uploads/presign`           | URL PUT sementara ke R2 (semua pengguna aktif)                |
+| `POST /api/uploads/presign`           | URL PUT sementara ke Supabase Storage (semua pengguna aktif)  |
 | `GET /api/broadcast/settings`         | Pengaturan siaran (admin saja)                                |
 | `PATCH /api/broadcast/settings`       | Ubah pengaturan siaran (admin saja)                           |
 | `DELETE /api/broadcast/settings`      | Hapus channel + pengikut; `?schedules=true` ikut hapus jadwal |
@@ -220,27 +220,27 @@ Daftar taksonomi hanya memuat `name` dan `slug` agar id internal tidak bocor. `G
 /api/categories/options`, `GET /api/speakers/options`, dan seluruh rute `manage`, `POST`, `PATCH`,
 `DELETE` tetap membutuhkan login (admin untuk perubahan).
 
-## Unggah Media ke R2
+## Unggah Media ke Supabase Storage
 
+- Siapkan bucket publik bernama `media` di Supabase Dashboard → Storage (atau pakai nama lain
+  lewat `SUPABASE_STORAGE_BUCKET` dan tandai bucket itu **Public**).
 - `POST /api/uploads/presign` menerima `{ contentType, size }` dari pengguna yang sudah login,
-  lalu mengembalikan `{ uploadUrl, publicUrl, key, expiresIn }`. URL PUT berlaku 10 menit.
-- Browser mengunggah berkas **langsung ke R2** lewat `PUT` (dengan progres), jadi berkas tidak
-  melewati API dan batas body API tetap kecil. Setelah selesai, kolom tautan media terisi
-  otomatis dengan `publicUrl`; gambar isi langsung disisipkan ke editor.
+  lalu mengembalikan `{ uploadUrl, publicUrl, key, expiresIn }`. URL PUT adalah signed upload
+  URL Supabase yang berlaku 2 jam.
+- Browser mengunggah berkas **langsung ke Supabase Storage** lewat `PUT` (dengan progres), jadi
+  berkas tidak melewati API dan batas body API tetap kecil. Setelah selesai, kolom tautan media
+  terisi otomatis dengan `publicUrl`; gambar isi langsung disisipkan ke editor.
 - Server memvalidasi ulang jenis dan ukuran (allowlist MIME + batas per jenis); permintaan yang
-  tidak sesuai ditolak `400`. Bila kredensial R2 belum lengkap, endpoint mengembalikan `503`.
-- Objek disimpan sebagai `media/<user-id>/<uuid>.<ext>`; `Content-Type` dan `Content-Length`
-  ikut ditandatangani sehingga isi tidak bisa mengganti jenis/ukuran. Checksum CRC32 otomatis
-  dari AWS SDK dimatikan agar unggahan berkas asli tidak ditolak.
-- Bucket perlu **CORS** yang mengizinkan `PUT` dari origin web (mis. `https://domain-anda.com`)
-  dengan header `Content-Type`, dan akses baca publik lewat domain kustom atau `r2.dev`.
-- Objek R2 dihapus otomatis saat tautan media konten diganti atau dikosongkan, dan saat konten
-  dihapus. Objek diarsipkan tidak dihapus. Hanya berkas pada folder `media/<penulis-konten>/`
-  milik bucket ini yang disentuh; URL eksternal dibiarkan. Gambar yang disisipkan ke dalam isi
-  tidak dilacak sebagai `mediaUrl`, jadi menghapusnya dari isi belum menghapus objek R2 otomatis.
-- Untuk uji lokal tanpa akun R2, isi `R2_ENDPOINT` ke server S3-compatible seperti MinIO dan
-  set `forcePathStyle` otomatis aktif. Alur presign/PUT/GET sudah diuji dengan endpoint S3
-  tiruan; verifikasi terhadap R2 asli menunggu kredensial produksi.
+  tidak sesuai ditolak `400`. Bila `SUPABASE_URL` atau `SUPABASE_SERVICE_ROLE_KEY` belum diisi,
+  endpoint mengembalikan `503`. Kunci server memakai **service_role key**, bukan anon key.
+- Objek disimpan sebagai `media/<user-id>/<uuid>.<ext>`; `publicUrl` berbentuk
+  `<SUPABASE_URL>/storage/v1/object/public/<bucket>/media/<user-id>/<uuid>.<ext>`.
+- Batasi jenis MIME dan ukuran berkas pada pengaturan bucket Supabase (mis. gambar 5 MB,
+  audio 50 MB, video 200 MB) sebagai lapisan tambahan di sisi penyimpanan.
+- Objek media dihapus otomatis lewat Supabase Storage API saat tautan media konten diganti atau
+  dikosongkan, dan saat konten dihapus. Objek diarsipkan tidak dihapus. Hanya berkas pada folder
+  `media/<penulis-konten>/` milik bucket ini yang disentuh; URL eksternal dibiarkan. Gambar yang
+  disisipkan ke dalam isi disisipkan ke editor dan ikut dibersihkan saat konten dihapus/di-purge.
 
 ## Halaman Publik
 
@@ -634,38 +634,33 @@ Salin dari file `.env.example` di masing-masing app. Tidak ada nilai rahasia yan
 
 ### API (`apps/api/.env`)
 
-| Variabel                      | Wajib            | Default                 | Keterangan                                              |
-| ----------------------------- | ---------------- | ----------------------- | ------------------------------------------------------- |
-| `NODE_ENV`                    | tidak            | `development`           | `development` \| `test` \| `production`                 |
-| `PORT`                        | tidak            | `3001`                  | Port HTTP                                               |
-| `HOST`                        | tidak            | `0.0.0.0`               | Bind address (Render butuh `0.0.0.0`)                   |
-| `LOG_LEVEL`                   | tidak            | `info`                  | Level logger Fastify/Pino                               |
-| `FRONTEND_ORIGINS`            | tidak            | `http://localhost:3000` | Origin CORS, dipisah koma                               |
-| `DATABASE_URL`                | ya (Fase 2)      | —                       | Postgres via pooler Supabase (port 6543)                |
-| `DIRECT_URL`                  | ya (Fase 2)      | —                       | Koneksi langsung untuk Prisma CLI/migrasi               |
-| `SUPABASE_URL`                | ya (Fase 2)      | —                       | Base URL project; juga dipakai membentuk JWKS           |
-| `SUPABASE_JWKS_URL`           | tidak            | `<SUPABASE_URL>/...`    | Override endpoint JWKS                                  |
-| `SUPABASE_JWT_SECRET`         | tidak            | —                       | Hanya untuk proyek lama dengan token HS256              |
-| `SUPABASE_SERVICE_ROLE_KEY`   | hanya seed       | —                       | Kunci server; jangan dipakai di runtime web             |
-| `SEED_ADMIN_EMAIL`            | opsional         | —                       | Email admin pertama (seed)                              |
-| `SEED_ADMIN_PASSWORD`         | opsional         | —                       | Minimal 8 karakter (seed)                               |
-| `R2_ACCOUNT_ID`               | untuk media      | —                       | ID akun Cloudflare                                      |
-| `R2_ACCESS_KEY_ID`            | untuk media      | —                       | Access key token R2                                     |
-| `R2_SECRET_ACCESS_KEY`        | untuk media      | —                       | Secret access key R2                                    |
-| `R2_BUCKET_NAME`              | untuk media      | —                       | Nama bucket media                                       |
-| `R2_PUBLIC_BASE_URL`          | untuk media      | —                       | URL publik bucket, tanpa `/` di akhir                   |
-| `R2_ENDPOINT`                 | opsional         | —                       | Endpoint S3 kustom (MinIO) untuk uji lokal              |
-| `WEB_URL`                     | opsional         | —                       | Cadangan URL web bila `FRONTEND_REVALIDATE_URL` kosong  |
-| `FRONTEND_REVALIDATE_URL`     | untuk revalidasi | —                       | URL lengkap webhook (`https://<domain>/api/revalidate`) |
-| `REVALIDATE_SECRET`           | opsional         | —                       | Rahasia webhook revalidasi (min. 16 karakter)           |
-| `THROTTLE_GLOBAL_PER_MIN`     | tidak            | `600`                   | Batas laju publik per IP (permintaan/menit)             |
-| `THROTTLE_UPLOAD_PER_MIN`     | tidak            | `10`                    | Batas laju presign per pengguna                         |
-| `THROTTLE_SEARCH_PER_MIN`     | tidak            | `600`                   | Batas laju pencarian publik per IP                      |
-| `THROTTLE_SESSION_PER_MIN`    | tidak            | `60`                    | Batas laju `GET /api/me` per pengguna                   |
-| `THROTTLE_LIVE_PER_MIN`       | tidak            | `120`                   | Batas laju `GET /api/public/live` per IP                |
-| `UPLOAD_QUOTA_PER_HOUR`       | tidak            | `20`                    | Kuota presign per pengguna per jam                      |
-| `UPLOAD_QUOTA_PER_DAY`        | tidak            | `60`                    | Kuota presign per pengguna per hari                     |
-| `UPLOAD_QUOTA_ADMIN_PER_HOUR` | tidak            | `100`                   | Kuota presign admin per jam (bebas harian)              |
+| Variabel                      | Wajib               | Default                 | Keterangan                                                                     |
+| ----------------------------- | ------------------- | ----------------------- | ------------------------------------------------------------------------------ |
+| `NODE_ENV`                    | tidak               | `development`           | `development` \| `test` \| `production`                                        |
+| `PORT`                        | tidak               | `3001`                  | Port HTTP                                                                      |
+| `HOST`                        | tidak               | `0.0.0.0`               | Bind address (Render butuh `0.0.0.0`)                                          |
+| `LOG_LEVEL`                   | tidak               | `info`                  | Level logger Fastify/Pino                                                      |
+| `FRONTEND_ORIGINS`            | tidak               | `http://localhost:3000` | Origin CORS, dipisah koma                                                      |
+| `DATABASE_URL`                | ya (Fase 2)         | —                       | Postgres via pooler Supabase (port 6543)                                       |
+| `DIRECT_URL`                  | ya (Fase 2)         | —                       | Koneksi langsung untuk Prisma CLI/migrasi                                      |
+| `SUPABASE_URL`                | ya (Fase 2)         | —                       | Base URL project; juga dipakai membentuk JWKS                                  |
+| `SUPABASE_JWKS_URL`           | tidak               | `<SUPABASE_URL>/...`    | Override endpoint JWKS                                                         |
+| `SUPABASE_JWT_SECRET`         | tidak               | —                       | Hanya untuk proyek lama dengan token HS256                                     |
+| `SUPABASE_SERVICE_ROLE_KEY`   | untuk media & admin | —                       | Kunci server (service_role key, bukan anon key); jangan dipakai di runtime web |
+| `SUPABASE_STORAGE_BUCKET`     | tidak               | `media`                 | Nama bucket Supabase Storage untuk media                                       |
+| `SEED_ADMIN_EMAIL`            | opsional            | —                       | Email admin pertama (seed)                                                     |
+| `SEED_ADMIN_PASSWORD`         | opsional            | —                       | Minimal 8 karakter (seed)                                                      |
+| `WEB_URL`                     | opsional            | —                       | Cadangan URL web bila `FRONTEND_REVALIDATE_URL` kosong                         |
+| `FRONTEND_REVALIDATE_URL`     | untuk revalidasi    | —                       | URL lengkap webhook (`https://<domain>/api/revalidate`)                        |
+| `REVALIDATE_SECRET`           | opsional            | —                       | Rahasia webhook revalidasi (min. 16 karakter)                                  |
+| `THROTTLE_GLOBAL_PER_MIN`     | tidak               | `600`                   | Batas laju publik per IP (permintaan/menit)                                    |
+| `THROTTLE_UPLOAD_PER_MIN`     | tidak               | `10`                    | Batas laju presign per pengguna                                                |
+| `THROTTLE_SEARCH_PER_MIN`     | tidak               | `600`                   | Batas laju pencarian publik per IP                                             |
+| `THROTTLE_SESSION_PER_MIN`    | tidak               | `60`                    | Batas laju `GET /api/me` per pengguna                                          |
+| `THROTTLE_LIVE_PER_MIN`       | tidak               | `120`                   | Batas laju `GET /api/public/live` per IP                                       |
+| `UPLOAD_QUOTA_PER_HOUR`       | tidak               | `20`                    | Kuota presign per pengguna per jam                                             |
+| `UPLOAD_QUOTA_PER_DAY`        | tidak               | `60`                    | Kuota presign per pengguna per hari                                            |
+| `UPLOAD_QUOTA_ADMIN_PER_HOUR` | tidak               | `100`                   | Kuota presign admin per jam (bebas harian)                                     |
 
 ### Web (`apps/web/.env.local`)
 
@@ -773,15 +768,15 @@ Repo ini dideploy sebagai **satu proyek Vercel** dengan dua service yang didefin
    Binding `api` ke `web` sengaja tidak dipasang karena Vercel menolak binding dua arah
    (`api -> web -> api`); API memakai `FRONTEND_REVALIDATE_URL` untuk webhook.
 
-   | Nama                                                      | Nilai                                                      |
-   | --------------------------------------------------------- | ---------------------------------------------------------- |
-   | `NEXT_PUBLIC_SITE_URL`                                    | `https://<domain-produksi>` (untuk canonical, sitemap, OG) |
-   | `NEXT_PUBLIC_SUPABASE_URL`                                | project Supabase                                           |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY`                           | anon key                                                   |
-   | `REVALIDATE_SECRET`                                       | sama di kedua service (minimal 16 karakter)                |
-   | `FRONTEND_REVALIDATE_URL`                                 | `https://<domain-produksi>/api/revalidate`                 |
-   | `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `R2_*`, ... | lihat tabel API di bawah                                   |
-   | `CSP_REPORT_URI`                                          | opsional, endpoint laporan CSP                             |
+   | Nama                                                                           | Nilai                                                      |
+   | ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+   | `NEXT_PUBLIC_SITE_URL`                                                         | `https://<domain-produksi>` (untuk canonical, sitemap, OG) |
+   | `NEXT_PUBLIC_SUPABASE_URL`                                                     | project Supabase                                           |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY`                                                | anon key                                                   |
+   | `REVALIDATE_SECRET`                                                            | sama di kedua service (minimal 16 karakter)                |
+   | `FRONTEND_REVALIDATE_URL`                                                      | `https://<domain-produksi>/api/revalidate`                 |
+   | `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, ... | lihat tabel API di bawah                                   |
+   | `CSP_REPORT_URI`                                                               | opsional, endpoint laporan CSP                             |
 
    `NEXT_PUBLIC_API_URL` **tidak wajib** di Vercel. Server memakai binding `API_URL`, sedangkan
    browser memanggil `/api/...` di origin yang sama. Untuk pengembangan lokal, isi
@@ -880,13 +875,16 @@ alasannya.
   beberapa hari pertama setelah membuka pendaftaran: pendaftar baru berstatus `PENDING` sampai
   disetujui, dan tidak bisa membuat konten sebelum itu.
 
-**R2 (Cloudflare)**
+**Supabase Storage**
 
-- Isi `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL`.
-- Bucket perlu CORS `PUT` dari origin web dengan header `Content-Type`. `R2_PUBLIC_BASE_URL` menjadi
-  domain baca publik (isi `r2.dev` untuk akses publik tanpa domain kustom).
-- Setelah R2 siap, `registerVideoAllowedHost(new URL(R2_PUBLIC_BASE_URL).hostname)` berlaku di
+- Buat bucket publik `media` di Supabase Dashboard → Storage (atau ganti nama lewat
+  `SUPABASE_STORAGE_BUCKET`).
+- Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (service_role key, bukan anon key), dan
+  opsional `SUPABASE_STORAGE_BUCKET` di env API.
+- Setelah storage siap, `registerVideoAllowedHost(new URL(SUPABASE_URL).hostname)` berlaku di
   `StorageService`, sehingga isi media dari bucket ini tetap disetujui saat disaring sebagai VIDEO.
+- CORS unggah diatur oleh Supabase Storage (mengizinkan `PUT` dari browser); tidak perlu
+  konfigurasi CORS manual seperti R2.
 
 **Render (lama, opsional)**
 
@@ -896,7 +894,7 @@ alasannya.
 - Start: `pnpm --filter api db:migrate && node apps/api/dist/main.js` (migrasi otomatis; butuh `DIRECT_URL`).
 - Health check path: `/health`.
 - Isi env non-sinkron (di `render.yaml`) `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`,
-  `FRONTEND_ORIGINS`, `R2_*`, `REVALIDATE_SECRET`, `THROTTLE_*`, `UPLOAD_QUOTA_*`.
+  `FRONTEND_ORIGINS`, `SUPABASE_SERVICE_ROLE_KEY`, `REVALIDATE_SECRET`, `THROTTLE_*`, `UPLOAD_QUOTA_*`.
 
 **Vercel (services)**
 
@@ -914,8 +912,8 @@ alasannya.
 
 ### Masalah umum
 
-- **CORS R2**: bucket harus mengizinkan `PUT` dari origin web (`https://<domain>`) dengan
-  `Content-Type`. Cek `Access-Control-Allow-Origin` di response presign/PUT.
+- **Unggah media gagal 503**: isi `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` di env API,
+  lalu pastikan bucket `media` (atau `SUPABASE_STORAGE_BUCKET`) sudah dibuat dan bersifat Public.
 - **Mixed content stream `http`**: alamat siaran `http` dipaksa `EXTERNAL` (browser memblokir
   audio http di halaman https). Ganti ke `https` atau `EMBED`.
 - **Render tertidur**: Render sleep (free tier) merender halaman jeda 30–60 detik saat pertama kali

@@ -23,14 +23,10 @@ export const envSchema = z.object({
   /** Override webhook revalidasi (lokal/deployment non-services). */
   FRONTEND_REVALIDATE_URL: z.url().optional(),
   REVALIDATE_SECRET: z.string().min(16).optional(),
-  /** Cloudflare R2 untuk unggah media; semua wajib agar fitur aktif. */
-  R2_ACCOUNT_ID: z.string().min(1).optional(),
-  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
-  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-  R2_BUCKET_NAME: z.string().min(1).optional(),
-  R2_PUBLIC_BASE_URL: z.url().optional(),
-  /** Opsional: endpoint S3 kustom (mis. MinIO saat pengujian lokal). */
-  R2_ENDPOINT: z.url().optional(),
+  /** Kunci server Supabase; dipakai Storage dan pengelolaan pengguna. */
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  /** Bucket Supabase Storage untuk unggah media (default `media`). */
+  SUPABASE_STORAGE_BUCKET: z.string().min(1).default('media'),
   /** Batas anti-banjir (permintaan/menit). Endpoint terautentikasi dihitung per pengguna. */
   THROTTLE_GLOBAL_PER_MIN: z.coerce.number().int().positive().default(600),
   THROTTLE_UPLOAD_PER_MIN: z.coerce.number().int().positive().default(10),
@@ -46,7 +42,7 @@ export const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 /**
- * Variabel opsional yang dikosongkan (mis. `R2_ACCOUNT_ID=` dari `.env` atau
+ * Variabel opsional yang dikosongkan (mis. `SUPABASE_SERVICE_ROLE_KEY=` dari `.env` atau
  * dashboard hosting) diperlakukan sebagai tidak diisi, bukan sebagai string
  * kosong. Tanpa ini, field seperti URL/min-length menolak nilai kosong dan
  * server gagal start meski fitur tersebut memang belum dipakai.

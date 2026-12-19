@@ -9,7 +9,7 @@ export type PresignActionResult =
 
 /**
  * Server Action menjaga token sesi tetap di cookie; browser hanya menerima
- * URL PUT sementara, bukan kredensial R2.
+ * URL PUT sementara, bukan kredensial Supabase.
  */
 export async function requestUploadAction(input: {
   contentType: string;

@@ -2,23 +2,23 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@aws-sdk/s3-request-presigner', () => ({ getSignedUrl: vi.fn() }));
+vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }));
 
-import { DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createClient } from '@supabase/supabase-js';
 
 import { StorageService } from '../src/modules/storage/storage.service.js';
 
 const PROFILE_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_ID = '22222222-2222-4222-8222-222222222222';
+const SUPABASE_URL = 'https://proyek.supabase.co';
 
 const CONFIGURED = {
-  R2_ACCOUNT_ID: 'akun',
-  R2_ACCESS_KEY_ID: 'kunci',
-  R2_SECRET_ACCESS_KEY: 'rahasia',
-  R2_BUCKET_NAME: 'webdakwah-media',
-  R2_PUBLIC_BASE_URL: 'https://media.contoh.test/',
+  SUPABASE_URL,
+  SUPABASE_SERVICE_ROLE_KEY: 'kunci-server',
+  SUPABASE_STORAGE_BUCKET: 'webdakwah-media',
 };
+
+const PUBLIC_BASE = `${SUPABASE_URL}/storage/v1/object/public/webdakwah-media`;
 
 function createService(values: Record<string, string | undefined>) {
   const config = {
@@ -28,41 +28,39 @@ function createService(values: Record<string, string | undefined>) {
   return new StorageService(config as unknown as ConfigService);
 }
 
-function clientSendMock(service: StorageService) {
-  const settings = (
-    service as unknown as {
-      settings: { client: { send: ReturnType<typeof vi.fn> } } | null;
-    }
-  ).settings;
+function storageMock() {
+  const api = {
+    createSignedUploadUrl: vi.fn(),
+    remove: vi.fn(),
+  };
 
-  if (!settings) {
-    throw new Error('StorageService diuji tanpa konfigurasi.');
-  }
+  vi.mocked(createClient).mockReturnValue({
+    storage: { from: vi.fn(() => api) },
+  } as unknown as ReturnType<typeof createClient>);
 
-  const send = vi.fn().mockResolvedValue({});
-  settings.client.send = send;
-
-  return send;
+  return api;
 }
 
 describe('StorageService — presign', () => {
-  const getSignedUrlMock = vi.mocked(getSignedUrl);
-
   beforeEach(() => {
-    getSignedUrlMock.mockReset();
-    getSignedUrlMock.mockResolvedValue('https://upload.contoh.test/signed');
+    vi.clearAllMocks();
   });
 
-  it('menolak presign saat konfigurasi R2 belum lengkap', async () => {
-    const service = createService({ R2_ACCOUNT_ID: 'akun' });
+  it('menolak presign saat konfigurasi Supabase Storage belum lengkap', async () => {
+    const service = createService({ SUPABASE_URL });
 
     await expect(
       service.createPresignedPut(PROFILE_ID, { contentType: 'audio/mpeg', size: 1024 }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(getSignedUrlMock).not.toHaveBeenCalled();
+    expect(createClient).not.toHaveBeenCalled();
   });
 
   it('membuat URL unggah dengan kunci pada folder pengguna', async () => {
+    const api = storageMock();
+    api.createSignedUploadUrl.mockResolvedValue({
+      data: { signedUrl: 'https://proyek.supabase.co/storage/v1/object/upload/sign/x?token=t' },
+      error: null,
+    });
     const service = createService(CONFIGURED);
 
     const result = await service.createPresignedPut(PROFILE_ID, {
@@ -71,30 +69,44 @@ describe('StorageService — presign', () => {
     });
 
     expect(result.publicUrl).toMatch(
-      /^https:\/\/media\.contoh\.test\/media\/11111111-1111-4111-8111-111111111111\/[0-9a-f-]+\.mp3$/,
+      new RegExp(`^${PUBLIC_BASE}/media/${PROFILE_ID}/[0-9a-f-]+\\.mp3$`),
     );
     expect(result).toMatchObject({
-      uploadUrl: 'https://upload.contoh.test/signed',
-      expiresIn: 600,
+      uploadUrl: 'https://proyek.supabase.co/storage/v1/object/upload/sign/x?token=t',
+      expiresIn: 7200,
+    });
+    expect(api.createSignedUploadUrl).toHaveBeenCalledWith(result.key);
+    expect(result.key).toMatch(new RegExp(`^media/${PROFILE_ID}/[0-9a-f-]+\\.mp3$`));
+  });
+
+  it('memakai bucket default media bila SUPABASE_STORAGE_BUCKET kosong', async () => {
+    const api = storageMock();
+    api.createSignedUploadUrl.mockResolvedValue({
+      data: { signedUrl: 'https://proyek.supabase.co/storage/v1/object/upload/sign/x?token=t' },
+      error: null,
+    });
+    const service = createService({
+      SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY: 'kunci-server',
     });
 
-    const command = getSignedUrlMock.mock.calls[0]?.[1] as {
-      input: Record<string, unknown>;
-    };
+    const result = await service.createPresignedPut(PROFILE_ID, {
+      contentType: 'image/webp',
+      size: 1024,
+    });
 
-    expect(command.input).toMatchObject({
-      Bucket: 'webdakwah-media',
-      ContentType: 'audio/mpeg',
-      ContentLength: 2048,
-    });
-    expect(command.input.Key).toBe(result.key);
-    expect(getSignedUrlMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-      expiresIn: 600,
-      signableHeaders: new Set(['content-type']),
-    });
+    expect(
+      result.publicUrl.startsWith(`${SUPABASE_URL}/storage/v1/object/public/media/media/`),
+    ).toBe(true);
+    expect(result.key.endsWith('.webp')).toBe(true);
   });
 
   it('memakai ekstensi video yang sesuai', async () => {
+    const api = storageMock();
+    api.createSignedUploadUrl.mockResolvedValue({
+      data: { signedUrl: 'https://proyek.supabase.co/storage/v1/object/upload/sign/x?token=t' },
+      error: null,
+    });
     const service = createService(CONFIGURED);
 
     const result = await service.createPresignedPut(PROFILE_ID, {
@@ -105,74 +117,73 @@ describe('StorageService — presign', () => {
     expect(result.key.endsWith('.webm')).toBe(true);
   });
 
-  it('memakai ekstensi gambar yang sesuai', async () => {
+  it('gagal jelas bila Supabase Storage mengembalikan error', async () => {
+    const api = storageMock();
+    api.createSignedUploadUrl.mockResolvedValue({
+      data: null,
+      error: { message: 'Bucket not found' },
+    });
     const service = createService(CONFIGURED);
 
-    const result = await service.createPresignedPut(PROFILE_ID, {
-      contentType: 'image/webp',
-      size: 1024,
-    });
-
-    expect(result.key.endsWith('.webp')).toBe(true);
+    await expect(
+      service.createPresignedPut(PROFILE_ID, { contentType: 'image/png', size: 1024 }),
+    ).rejects.toThrow('Bucket not found');
   });
 });
 
 describe('StorageService — hapus objek', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('menghapus objek yang berada di folder pemilik konten', async () => {
+    const api = storageMock();
+    api.remove.mockResolvedValue({ data: [], error: null });
     const service = createService(CONFIGURED);
-    const send = clientSendMock(service);
 
     const deleted = await service.deleteByPublicUrl(
-      `https://media.contoh.test/media/${PROFILE_ID}/video.mp4`,
+      `${PUBLIC_BASE}/media/${PROFILE_ID}/video.mp4`,
       PROFILE_ID,
     );
 
     expect(deleted).toBe(true);
-    const command = send.mock.calls[0]?.[0] as DeleteObjectCommand;
-    expect(command).toBeInstanceOf(DeleteObjectCommand);
-    expect(command.input).toEqual({
-      Bucket: 'webdakwah-media',
-      Key: `media/${PROFILE_ID}/video.mp4`,
-    });
+    expect(api.remove).toHaveBeenCalledWith([`media/${PROFILE_ID}/video.mp4`]);
   });
 
-  it('mengabaikan URL eksternal dan folder pengguna lain', async () => {
+  it('mengabaikan URL eksternal, bucket lain, dan folder pengguna lain', async () => {
+    const api = storageMock();
     const service = createService(CONFIGURED);
-    const send = clientSendMock(service);
 
     await expect(
       service.deleteByPublicUrl('https://cdn.lain.test/media/x/video.mp4', PROFILE_ID),
     ).resolves.toBe(false);
     await expect(
       service.deleteByPublicUrl(
-        `https://media.contoh.test/media/${OTHER_ID}/video.mp4`,
+        `${SUPABASE_URL}/storage/v1/object/public/bucket-lain/media/${PROFILE_ID}/video.mp4`,
         PROFILE_ID,
       ),
     ).resolves.toBe(false);
-    expect(send).not.toHaveBeenCalled();
+    await expect(
+      service.deleteByPublicUrl(`${PUBLIC_BASE}/media/${OTHER_ID}/video.mp4`, PROFILE_ID),
+    ).resolves.toBe(false);
+    expect(api.remove).not.toHaveBeenCalled();
   });
 
   it('tidak menggagalkan aksi saat storage error', async () => {
+    const api = storageMock();
+    api.remove.mockResolvedValue({ data: null, error: { message: 'jaringan putus' } });
     const service = createService(CONFIGURED);
-    const send = clientSendMock(service);
-    send.mockRejectedValue(new Error('jaringan putus'));
 
     await expect(
-      service.deleteByPublicUrl(
-        `https://media.contoh.test/media/${PROFILE_ID}/video.mp4`,
-        PROFILE_ID,
-      ),
+      service.deleteByPublicUrl(`${PUBLIC_BASE}/media/${PROFILE_ID}/video.mp4`, PROFILE_ID),
     ).resolves.toBe(false);
   });
 
-  it('tidak menghapus apa pun bila R2 belum dikonfigurasi', async () => {
+  it('tidak menghapus apa pun bila storage belum dikonfigurasi', async () => {
     const service = createService({});
 
     await expect(
-      service.deleteByPublicUrl(
-        `https://media.contoh.test/media/${PROFILE_ID}/video.mp4`,
-        PROFILE_ID,
-      ),
+      service.deleteByPublicUrl(`${PUBLIC_BASE}/media/${PROFILE_ID}/video.mp4`, PROFILE_ID),
     ).resolves.toBe(false);
   });
 });
