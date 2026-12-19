@@ -7,15 +7,7 @@
       "entrypoint": "src/main.ts",
       "outputDirectory": ".",
       "installCommand": "pnpm install --frozen-lockfile",
-      "buildCommand": "pnpm --filter @webdakwah/shared build && pnpm --filter api build",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "web",
-          "format": "url",
-          "env": "WEB_URL"
-        }
-      ]
+      "buildCommand": "pnpm --filter @webdakwah/shared build && pnpm --filter api build"
     },
     "web": {
       "root": "apps/web",

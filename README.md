@@ -430,10 +430,10 @@ sampai revalidasi berikutnya. Cadangan menutup celah itu:
 - `200` bila berhasil, `401` bila rahasia salah, `503` bila `REVALIDATE_SECRET` belum diisi.
 - Tag cache `public-content` dipakai semua fetch konten publik (daftar, detail, highlight,
   sitemap), sehingga satu panggilan menyegarkan seluruh halaman.
-- Di Vercel services, API memakai binding internal `WEB_URL` lalu memanggil
-  `POST /api/revalidate`. Untuk lokal atau deployment non-services, isi `FRONTEND_REVALIDATE_URL`
-  dan `REVALIDATE_SECRET` (minimal 16 karakter). Tanpa URL/secret, konten baru muncul paling lama
-  60 detik kemudian dan aksi admin tetap berhasil (webhook bersifat best-effort).
+- Isi `FRONTEND_REVALIDATE_URL` (lokal: `http://localhost:3000/api/revalidate`; Vercel:
+  `https://<domain-produksi>/api/revalidate`) dan `REVALIDATE_SECRET` (minimal 16 karakter).
+  Tanpa URL/secret, konten baru muncul paling lama 60 detik kemudian dan aksi admin tetap
+  berhasil (webhook bersifat best-effort).
 
 ## Notifikasi Review (Fase 21)
 
@@ -634,38 +634,38 @@ Salin dari file `.env.example` di masing-masing app. Tidak ada nilai rahasia yan
 
 ### API (`apps/api/.env`)
 
-| Variabel                      | Wajib       | Default                 | Keterangan                                       |
-| ----------------------------- | ----------- | ----------------------- | ------------------------------------------------ |
-| `NODE_ENV`                    | tidak       | `development`           | `development` \| `test` \| `production`          |
-| `PORT`                        | tidak       | `3001`                  | Port HTTP                                        |
-| `HOST`                        | tidak       | `0.0.0.0`               | Bind address (Render butuh `0.0.0.0`)            |
-| `LOG_LEVEL`                   | tidak       | `info`                  | Level logger Fastify/Pino                        |
-| `FRONTEND_ORIGINS`            | tidak       | `http://localhost:3000` | Origin CORS, dipisah koma                        |
-| `DATABASE_URL`                | ya (Fase 2) | —                       | Postgres via pooler Supabase (port 6543)         |
-| `DIRECT_URL`                  | ya (Fase 2) | —                       | Koneksi langsung untuk Prisma CLI/migrasi        |
-| `SUPABASE_URL`                | ya (Fase 2) | —                       | Base URL project; juga dipakai membentuk JWKS    |
-| `SUPABASE_JWKS_URL`           | tidak       | `<SUPABASE_URL>/...`    | Override endpoint JWKS                           |
-| `SUPABASE_JWT_SECRET`         | tidak       | —                       | Hanya untuk proyek lama dengan token HS256       |
-| `SUPABASE_SERVICE_ROLE_KEY`   | hanya seed  | —                       | Kunci server; jangan dipakai di runtime web      |
-| `SEED_ADMIN_EMAIL`            | opsional    | —                       | Email admin pertama (seed)                       |
-| `SEED_ADMIN_PASSWORD`         | opsional    | —                       | Minimal 8 karakter (seed)                        |
-| `R2_ACCOUNT_ID`               | untuk media | —                       | ID akun Cloudflare                               |
-| `R2_ACCESS_KEY_ID`            | untuk media | —                       | Access key token R2                              |
-| `R2_SECRET_ACCESS_KEY`        | untuk media | —                       | Secret access key R2                             |
-| `R2_BUCKET_NAME`              | untuk media | —                       | Nama bucket media                                |
-| `R2_PUBLIC_BASE_URL`          | untuk media | —                       | URL publik bucket, tanpa `/` di akhir            |
-| `R2_ENDPOINT`                 | opsional    | —                       | Endpoint S3 kustom (MinIO) untuk uji lokal       |
-| `WEB_URL`                     | otomatis    | —                       | Binding internal ke service web (jangan diisi)   |
-| `FRONTEND_REVALIDATE_URL`     | opsional    | —                       | Override webhook revalidasi (lokal/non-services) |
-| `REVALIDATE_SECRET`           | opsional    | —                       | Rahasia webhook revalidasi (min. 16 karakter)    |
-| `THROTTLE_GLOBAL_PER_MIN`     | tidak       | `600`                   | Batas laju publik per IP (permintaan/menit)      |
-| `THROTTLE_UPLOAD_PER_MIN`     | tidak       | `10`                    | Batas laju presign per pengguna                  |
-| `THROTTLE_SEARCH_PER_MIN`     | tidak       | `600`                   | Batas laju pencarian publik per IP               |
-| `THROTTLE_SESSION_PER_MIN`    | tidak       | `60`                    | Batas laju `GET /api/me` per pengguna            |
-| `THROTTLE_LIVE_PER_MIN`       | tidak       | `120`                   | Batas laju `GET /api/public/live` per IP         |
-| `UPLOAD_QUOTA_PER_HOUR`       | tidak       | `20`                    | Kuota presign per pengguna per jam               |
-| `UPLOAD_QUOTA_PER_DAY`        | tidak       | `60`                    | Kuota presign per pengguna per hari              |
-| `UPLOAD_QUOTA_ADMIN_PER_HOUR` | tidak       | `100`                   | Kuota presign admin per jam (bebas harian)       |
+| Variabel                      | Wajib            | Default                 | Keterangan                                              |
+| ----------------------------- | ---------------- | ----------------------- | ------------------------------------------------------- |
+| `NODE_ENV`                    | tidak            | `development`           | `development` \| `test` \| `production`                 |
+| `PORT`                        | tidak            | `3001`                  | Port HTTP                                               |
+| `HOST`                        | tidak            | `0.0.0.0`               | Bind address (Render butuh `0.0.0.0`)                   |
+| `LOG_LEVEL`                   | tidak            | `info`                  | Level logger Fastify/Pino                               |
+| `FRONTEND_ORIGINS`            | tidak            | `http://localhost:3000` | Origin CORS, dipisah koma                               |
+| `DATABASE_URL`                | ya (Fase 2)      | —                       | Postgres via pooler Supabase (port 6543)                |
+| `DIRECT_URL`                  | ya (Fase 2)      | —                       | Koneksi langsung untuk Prisma CLI/migrasi               |
+| `SUPABASE_URL`                | ya (Fase 2)      | —                       | Base URL project; juga dipakai membentuk JWKS           |
+| `SUPABASE_JWKS_URL`           | tidak            | `<SUPABASE_URL>/...`    | Override endpoint JWKS                                  |
+| `SUPABASE_JWT_SECRET`         | tidak            | —                       | Hanya untuk proyek lama dengan token HS256              |
+| `SUPABASE_SERVICE_ROLE_KEY`   | hanya seed       | —                       | Kunci server; jangan dipakai di runtime web             |
+| `SEED_ADMIN_EMAIL`            | opsional         | —                       | Email admin pertama (seed)                              |
+| `SEED_ADMIN_PASSWORD`         | opsional         | —                       | Minimal 8 karakter (seed)                               |
+| `R2_ACCOUNT_ID`               | untuk media      | —                       | ID akun Cloudflare                                      |
+| `R2_ACCESS_KEY_ID`            | untuk media      | —                       | Access key token R2                                     |
+| `R2_SECRET_ACCESS_KEY`        | untuk media      | —                       | Secret access key R2                                    |
+| `R2_BUCKET_NAME`              | untuk media      | —                       | Nama bucket media                                       |
+| `R2_PUBLIC_BASE_URL`          | untuk media      | —                       | URL publik bucket, tanpa `/` di akhir                   |
+| `R2_ENDPOINT`                 | opsional         | —                       | Endpoint S3 kustom (MinIO) untuk uji lokal              |
+| `WEB_URL`                     | opsional         | —                       | Cadangan URL web bila `FRONTEND_REVALIDATE_URL` kosong  |
+| `FRONTEND_REVALIDATE_URL`     | untuk revalidasi | —                       | URL lengkap webhook (`https://<domain>/api/revalidate`) |
+| `REVALIDATE_SECRET`           | opsional         | —                       | Rahasia webhook revalidasi (min. 16 karakter)           |
+| `THROTTLE_GLOBAL_PER_MIN`     | tidak            | `600`                   | Batas laju publik per IP (permintaan/menit)             |
+| `THROTTLE_UPLOAD_PER_MIN`     | tidak            | `10`                    | Batas laju presign per pengguna                         |
+| `THROTTLE_SEARCH_PER_MIN`     | tidak            | `600`                   | Batas laju pencarian publik per IP                      |
+| `THROTTLE_SESSION_PER_MIN`    | tidak            | `60`                    | Batas laju `GET /api/me` per pengguna                   |
+| `THROTTLE_LIVE_PER_MIN`       | tidak            | `120`                   | Batas laju `GET /api/public/live` per IP                |
+| `UPLOAD_QUOTA_PER_HOUR`       | tidak            | `20`                    | Kuota presign per pengguna per jam                      |
+| `UPLOAD_QUOTA_PER_DAY`        | tidak            | `60`                    | Kuota presign per pengguna per hari                     |
+| `UPLOAD_QUOTA_ADMIN_PER_HOUR` | tidak            | `100`                   | Kuota presign admin per jam (bebas harian)              |
 
 ### Web (`apps/web/.env.local`)
 
@@ -765,8 +765,9 @@ Repo ini dideploy sebagai **satu proyek Vercel** dengan dua service yang didefin
    proyek ESM dalam pnpm workspace (seperti repo ini) gagal memuat modul di Vercel Functions
    (lihat vercel/vercel#17651).
 3. Isi environment variable proyek (Production dan Preview). Binding **tidak perlu diisi
-   manual**: Vercel menyuntikkan `API_URL` ke service `web` (target: `api`) dan `WEB_URL` ke
-   service `api` (target: `web`) saat runtime.
+   manual**: Vercel menyuntikkan `API_URL` ke service `web` (target: `api`) saat runtime.
+   Binding `api` ke `web` sengaja tidak dipasang karena Vercel menolak binding dua arah
+   (`api -> web -> api`); API memakai `FRONTEND_REVALIDATE_URL` untuk webhook.
 
    | Nama                                                      | Nilai                                                      |
    | --------------------------------------------------------- | ---------------------------------------------------------- |
@@ -774,6 +775,7 @@ Repo ini dideploy sebagai **satu proyek Vercel** dengan dua service yang didefin
    | `NEXT_PUBLIC_SUPABASE_URL`                                | project Supabase                                           |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY`                           | anon key                                                   |
    | `REVALIDATE_SECRET`                                       | sama di kedua service (minimal 16 karakter)                |
+   | `FRONTEND_REVALIDATE_URL`                                 | `https://<domain-produksi>/api/revalidate`                 |
    | `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `R2_*`, ... | lihat tabel API di bawah                                   |
    | `CSP_REPORT_URI`                                          | opsional, endpoint laporan CSP                             |
 
@@ -788,9 +790,8 @@ Repo ini dideploy sebagai **satu proyek Vercel** dengan dua service yang didefin
    `pnpm snapshot:public -- --api=https://<domain>` lalu commit berkasnya sebelum deploy.
    **Build memanggil API**: `/`, `/siaran`, dan halaman info di-prerender saat build; tanpa
    cadangan build tetap sukses tetapi beranda kosong sampai revalidasi pertama.
-6. Revalidasi cache berjalan lewat binding: service `api` memanggil `POST /api/revalidate` di
-   `WEB_URL`. `REVALIDATE_SECRET` harus sama di kedua service. `FRONTEND_REVALIDATE_URL` hanya
-   perlu diisi untuk lokal/deployment non-services atau bila ingin override.
+6. Revalidasi cache berjalan lewat `FRONTEND_REVALIDATE_URL`: service `api` memanggil
+   `POST /api/revalidate` di domain produksi. `REVALIDATE_SECRET` harus sama di kedua service.
 7. Verifikasi setelah deploy (halaman publik harus dari cache CDN, rute privat ber-nonce):
 
    ```bash
@@ -898,13 +899,14 @@ alasannya.
 - Satu proyek, dua service dari `vercel.json` di akar repo. Root Directory proyek adalah akar
   repo, bukan `apps/web`.
 - API tidak diimpor sebagai proyek terpisah. Server web memanggil API lewat binding `API_URL`;
-  browser memanggil `/api/...` relatif. API memanggil web lewat binding `WEB_URL`.
+  browser memanggil `/api/...` relatif. API memanggil web lewat `FRONTEND_REVALIDATE_URL`
+  (binding `WEB_URL` tidak dipakai karena Vercel menolak binding dua arah).
 - Halaman publik statis/ISR sejak Fase 41: `x-vercel-cache` harus `HIT`/`MISS`/`STALE` dan
   `Cache-Control` memuat `s-maxage=60`, bukan `private, no-store`.
 - Isi `NEXT_PUBLIC_SITE_URL` (domain produksi), `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `REVALIDATE_SECRET` (sama dengan API).
-- Webhook revalidasi: `POST /api/revalidate` dengan `x-revalidate-secret`, dibentuk otomatis dari
-  `WEB_URL`. `FRONTEND_REVALIDATE_URL` hanya untuk override di luar Vercel services.
+- Webhook revalidasi: `POST /api/revalidate` dengan `x-revalidate-secret`, isi
+  `FRONTEND_REVALIDATE_URL=https://<domain-produksi>/api/revalidate` di env API.
 
 ### Masalah umum
 
