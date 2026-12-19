@@ -12,8 +12,34 @@ export class RevalidationService {
 
   constructor(private readonly config: ConfigService) {}
 
+  /**
+   * `FRONTEND_REVALIDATE_URL` dipakai bila diisi (lokal/deployment non-services).
+   * Di Vercel services, binding ke service `web` menyuntikkan `WEB_URL`, lalu
+   * route handler `/api/revalidate` disusun dari URL internal itu.
+   */
+  private resolveUrl(): string | undefined {
+    const explicitUrl = this.config.get<string>('FRONTEND_REVALIDATE_URL');
+
+    if (explicitUrl) {
+      return explicitUrl;
+    }
+
+    const webUrl = this.config.get<string>('WEB_URL');
+
+    if (!webUrl) {
+      return undefined;
+    }
+
+    try {
+      return new URL('/api/revalidate', webUrl).toString();
+    } catch {
+      this.logger.warn('WEB_URL dari binding bukan URL yang valid; revalidasi dilewati.');
+      return undefined;
+    }
+  }
+
   async trigger(): Promise<void> {
-    const url = this.config.get<string>('FRONTEND_REVALIDATE_URL');
+    const url = this.resolveUrl();
     const secret = this.config.get<string>('REVALIDATE_SECRET');
 
     if (!url || !secret) {

@@ -19,7 +19,7 @@ Konten ditulis oleh **Kontributor**, lalu ditinjau dan diterbitkan oleh **Admin*
 | Backend         | NestJS 12 + Fastify                                            |
 | Database & Auth | Supabase (Postgres + Auth), Prisma 7                           |
 | Media           | Cloudflare R2 dengan presigned URL                             |
-| Deploy          | Web → Vercel, API → Render                                     |
+| Deploy          | Vercel multi-service (web + API dalam satu proyek)             |
 
 ## Struktur Folder
 
@@ -430,9 +430,10 @@ sampai revalidasi berikutnya. Cadangan menutup celah itu:
 - `200` bila berhasil, `401` bila rahasia salah, `503` bila `REVALIDATE_SECRET` belum diisi.
 - Tag cache `public-content` dipakai semua fetch konten publik (daftar, detail, highlight,
   sitemap), sehingga satu panggilan menyegarkan seluruh halaman.
-- Aktif hanya bila API dan web sama-sama mengisi `FRONTEND_REVALIDATE_URL` dan
-  `REVALIDATE_SECRET` (minimal 16 karakter). Tanpa itu, konten baru muncul paling lama 60 detik
-  kemudian dan aksi admin tetap berhasil (webhook bersifat best-effort).
+- Di Vercel services, API memakai binding internal `WEB_URL` lalu memanggil
+  `POST /api/revalidate`. Untuk lokal atau deployment non-services, isi `FRONTEND_REVALIDATE_URL`
+  dan `REVALIDATE_SECRET` (minimal 16 karakter). Tanpa URL/secret, konten baru muncul paling lama
+  60 detik kemudian dan aksi admin tetap berhasil (webhook bersifat best-effort).
 
 ## Notifikasi Review (Fase 21)
 
@@ -633,47 +634,49 @@ Salin dari file `.env.example` di masing-masing app. Tidak ada nilai rahasia yan
 
 ### API (`apps/api/.env`)
 
-| Variabel                                       | Wajib       | Default                 | Keterangan                                    |
-| ---------------------------------------------- | ----------- | ----------------------- | --------------------------------------------- |
-| `NODE_ENV`                                     | tidak       | `development`           | `development` \| `test` \| `production`       |
-| `PORT`                                         | tidak       | `3001`                  | Port HTTP                                     |
-| `HOST`                                         | tidak       | `0.0.0.0`               | Bind address (Render butuh `0.0.0.0`)         |
-| `LOG_LEVEL`                                    | tidak       | `info`                  | Level logger Fastify/Pino                     |
-| `FRONTEND_ORIGINS`                             | tidak       | `http://localhost:3000` | Origin CORS, dipisah koma                     |
-| `DATABASE_URL`                                 | ya (Fase 2) | —                       | Postgres via pooler Supabase (port 6543)      |
-| `DIRECT_URL`                                   | ya (Fase 2) | —                       | Koneksi langsung untuk Prisma CLI/migrasi     |
-| `SUPABASE_URL`                                 | ya (Fase 2) | —                       | Base URL project; juga dipakai membentuk JWKS |
-| `SUPABASE_JWKS_URL`                            | tidak       | `<SUPABASE_URL>/...`    | Override endpoint JWKS                        |
-| `SUPABASE_JWT_SECRET`                          | tidak       | —                       | Hanya untuk proyek lama dengan token HS256    |
-| `SUPABASE_SERVICE_ROLE_KEY`                    | hanya seed  | —                       | Kunci server; jangan dipakai di runtime web   |
-| `SEED_ADMIN_EMAIL`                             | opsional    | —                       | Email admin pertama (seed)                    |
-| `SEED_ADMIN_PASSWORD`                          | opsional    | —                       | Minimal 8 karakter (seed)                     |
-| `R2_ACCOUNT_ID`                                | untuk media | —                       | ID akun Cloudflare                            |
-| `R2_ACCESS_KEY_ID`                             | untuk media | —                       | Access key token R2                           |
-| `R2_SECRET_ACCESS_KEY`                         | untuk media | —                       | Secret access key R2                          |
-| `R2_BUCKET_NAME`                               | untuk media | —                       | Nama bucket media                             |
-| `R2_PUBLIC_BASE_URL`                           | untuk media | —                       | URL publik bucket, tanpa `/` di akhir         |
-| `R2_ENDPOINT`                                  | opsional    | —                       | Endpoint S3 kustom (MinIO) untuk uji lokal    |
-| `FRONTEND_REVALIDATE_URL`, `REVALIDATE_SECRET` | opsional    | —                       | Pemicu revalidasi cache web (Fase 7)          |
-| `THROTTLE_GLOBAL_PER_MIN`                      | tidak       | `600`                   | Batas laju publik per IP (permintaan/menit)   |
-| `THROTTLE_UPLOAD_PER_MIN`                      | tidak       | `10`                    | Batas laju presign per pengguna               |
-| `THROTTLE_SEARCH_PER_MIN`                      | tidak       | `600`                   | Batas laju pencarian publik per IP            |
-| `THROTTLE_SESSION_PER_MIN`                     | tidak       | `60`                    | Batas laju `GET /api/me` per pengguna         |
-| `THROTTLE_LIVE_PER_MIN`                        | tidak       | `120`                   | Batas laju `GET /api/public/live` per IP      |
-| `UPLOAD_QUOTA_PER_HOUR`                        | tidak       | `20`                    | Kuota presign per pengguna per jam            |
-| `UPLOAD_QUOTA_PER_DAY`                         | tidak       | `60`                    | Kuota presign per pengguna per hari           |
-| `UPLOAD_QUOTA_ADMIN_PER_HOUR`                  | tidak       | `100`                   | Kuota presign admin per jam (bebas harian)    |
+| Variabel                      | Wajib       | Default                 | Keterangan                                       |
+| ----------------------------- | ----------- | ----------------------- | ------------------------------------------------ |
+| `NODE_ENV`                    | tidak       | `development`           | `development` \| `test` \| `production`          |
+| `PORT`                        | tidak       | `3001`                  | Port HTTP                                        |
+| `HOST`                        | tidak       | `0.0.0.0`               | Bind address (Render butuh `0.0.0.0`)            |
+| `LOG_LEVEL`                   | tidak       | `info`                  | Level logger Fastify/Pino                        |
+| `FRONTEND_ORIGINS`            | tidak       | `http://localhost:3000` | Origin CORS, dipisah koma                        |
+| `DATABASE_URL`                | ya (Fase 2) | —                       | Postgres via pooler Supabase (port 6543)         |
+| `DIRECT_URL`                  | ya (Fase 2) | —                       | Koneksi langsung untuk Prisma CLI/migrasi        |
+| `SUPABASE_URL`                | ya (Fase 2) | —                       | Base URL project; juga dipakai membentuk JWKS    |
+| `SUPABASE_JWKS_URL`           | tidak       | `<SUPABASE_URL>/...`    | Override endpoint JWKS                           |
+| `SUPABASE_JWT_SECRET`         | tidak       | —                       | Hanya untuk proyek lama dengan token HS256       |
+| `SUPABASE_SERVICE_ROLE_KEY`   | hanya seed  | —                       | Kunci server; jangan dipakai di runtime web      |
+| `SEED_ADMIN_EMAIL`            | opsional    | —                       | Email admin pertama (seed)                       |
+| `SEED_ADMIN_PASSWORD`         | opsional    | —                       | Minimal 8 karakter (seed)                        |
+| `R2_ACCOUNT_ID`               | untuk media | —                       | ID akun Cloudflare                               |
+| `R2_ACCESS_KEY_ID`            | untuk media | —                       | Access key token R2                              |
+| `R2_SECRET_ACCESS_KEY`        | untuk media | —                       | Secret access key R2                             |
+| `R2_BUCKET_NAME`              | untuk media | —                       | Nama bucket media                                |
+| `R2_PUBLIC_BASE_URL`          | untuk media | —                       | URL publik bucket, tanpa `/` di akhir            |
+| `R2_ENDPOINT`                 | opsional    | —                       | Endpoint S3 kustom (MinIO) untuk uji lokal       |
+| `WEB_URL`                     | otomatis    | —                       | Binding internal ke service web (jangan diisi)   |
+| `FRONTEND_REVALIDATE_URL`     | opsional    | —                       | Override webhook revalidasi (lokal/non-services) |
+| `REVALIDATE_SECRET`           | opsional    | —                       | Rahasia webhook revalidasi (min. 16 karakter)    |
+| `THROTTLE_GLOBAL_PER_MIN`     | tidak       | `600`                   | Batas laju publik per IP (permintaan/menit)      |
+| `THROTTLE_UPLOAD_PER_MIN`     | tidak       | `10`                    | Batas laju presign per pengguna                  |
+| `THROTTLE_SEARCH_PER_MIN`     | tidak       | `600`                   | Batas laju pencarian publik per IP               |
+| `THROTTLE_SESSION_PER_MIN`    | tidak       | `60`                    | Batas laju `GET /api/me` per pengguna            |
+| `THROTTLE_LIVE_PER_MIN`       | tidak       | `120`                   | Batas laju `GET /api/public/live` per IP         |
+| `UPLOAD_QUOTA_PER_HOUR`       | tidak       | `20`                    | Kuota presign per pengguna per jam               |
+| `UPLOAD_QUOTA_PER_DAY`        | tidak       | `60`                    | Kuota presign per pengguna per hari              |
+| `UPLOAD_QUOTA_ADMIN_PER_HOUR` | tidak       | `100`                   | Kuota presign admin per jam (bebas harian)       |
 
 ### Web (`apps/web/.env.local`)
 
-| Variabel                        | Wajib       | Default                 | Keterangan                                    |
-| ------------------------------- | ----------- | ----------------------- | --------------------------------------------- |
-| `NEXT_PUBLIC_API_URL`           | ya          | `http://localhost:3001` | Base URL API                                  |
-| `NEXT_PUBLIC_SITE_URL`          | ya          | `http://localhost:3000` | URL publik untuk metadata, canonical, sitemap |
-| `NEXT_PUBLIC_SUPABASE_URL`      | ya (Fase 2) | —                       | URL Supabase                                  |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ya (Fase 2) | —                       | Anon key (aman di browser)                    |
-| `REVALIDATE_SECRET`             | opsional    | —                       | Secret route revalidasi (sama dengan API)     |
-| `CSP_REPORT_URI`                | opsional    | —                       | Endpoint laporan pelanggaran CSP              |
+| Variabel                        | Wajib       | Default                 | Keterangan                                                                                                     |
+| ------------------------------- | ----------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`           | lokal       | `http://localhost:3001` | Cadangan server & browser lokal; di Vercel server memakai binding `API_URL` dan browser memakai `/api` relatif |
+| `NEXT_PUBLIC_SITE_URL`          | ya          | `http://localhost:3000` | URL publik untuk metadata, canonical, sitemap                                                                  |
+| `NEXT_PUBLIC_SUPABASE_URL`      | ya (Fase 2) | —                       | URL Supabase                                                                                                   |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ya (Fase 2) | —                       | Anon key (aman di browser)                                                                                     |
+| `REVALIDATE_SECRET`             | opsional    | —                       | Secret route revalidasi (sama dengan API)                                                                      |
+| `CSP_REPORT_URI`                | opsional    | —                       | Endpoint laporan pelanggaran CSP                                                                               |
 
 ## Header Keamanan (Fase 37)
 
@@ -703,8 +706,9 @@ nonce untuk rute privat (`apps/web/src/proxy.ts`). Aturan dan tesnya ada di
   terjadi tanpa sengaja.
 - `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`,
   `form-action 'self'`; `connect-src` memuat `'self'`, `*.supabase.co` (https/wss), dan origin
-  `NEXT_PUBLIC_API_URL` (browser memanggil API langsung untuk beberapa aksi); gambar dan media
-  boleh `https:` karena konten tersanitasi dapat memuat sumber eksternal.
+  `NEXT_PUBLIC_API_URL` bila diisi (lokal/API eksternal). Di Vercel browser memanggil `/api` di
+  origin yang sama sehingga `'self'` sudah cukup; gambar dan media boleh `https:` karena konten
+  tersanitasi dapat memuat sumber eksternal.
 - `style-src` sengaja tetap `'self' 'unsafe-inline'`: komponen memakai atribut `style` untuk
   progres pemutar audio dan tinggi kartu, yang akan hilang bila inline style diblokir.
 - `'unsafe-eval'` hanya ditambahkan saat `NODE_ENV=development` untuk React Refresh.
@@ -740,33 +744,54 @@ Konsekuensi yang perlu diketahui:
 
 ## Deploy
 
-**Web (Vercel)**
+**Vercel multi-service**
 
-1. Import repo, set **Root Directory** ke `apps/web`.
-2. Framework terdeteksi otomatis (Next.js). Build dan install command sudah ditulis di
-   `apps/web/vercel.json` (`cd ../.. && pnpm --filter web build` / `pnpm install
---frozen-lockfile`) supaya workspace, `packages/shared`, dan lockfile ikut terpakai. Jangan
-   menimpa keduanya di dashboard. Region diset `sin1` (Singapura); ganti bila audiens utama di
-   benua lain.
-3. Isi env di dashboard (Production dan Preview):
+Repo ini dideploy sebagai **satu proyek Vercel** dengan dua service yang didefinisikan di
+`vercel.json` di akar repo:
 
-   | Nama                            | Nilai                                                      |
-   | ------------------------------- | ---------------------------------------------------------- |
-   | `NEXT_PUBLIC_API_URL`           | URL Render, tanpa garis miring di akhir                    |
-   | `NEXT_PUBLIC_SITE_URL`          | `https://<domain-produksi>` (untuk canonical, sitemap, OG) |
-   | `NEXT_PUBLIC_SUPABASE_URL`      | project Supabase                                           |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key                                                   |
-   | `REVALIDATE_SECRET`             | sama persis dengan API (minimal 16 karakter)               |
-   | `CSP_REPORT_URI`                | opsional, endpoint laporan CSP                             |
+| Service | Root       | Framework | Akses publik                       |
+| ------- | ---------- | --------- | ---------------------------------- |
+| `api`   | `apps/api` | NestJS    | `/api/*` dan `/health`             |
+| `web`   | `apps/web` | Next.js   | `/` (catch-all), `/api/revalidate` |
 
-4. Setelah API Render hidup dan env terisi, jalankan `pnpm snapshot:public -- --api=https://<api>`
-   lalu commit berkas `apps/web/src/data/public-snapshot.json`, kemudian deploy. **Build memanggil
-   API**: `/`, `/siaran`, dan halaman info di-prerender saat build; bila API mati, cadangan di
-   atas yang dipakai agar beranda tidak kosong. Tanpa cadangan, build tetap sukses tetapi beranda
-   kosong sampai revalidasi pertama.
-5. Set `FRONTEND_REVALIDATE_URL=https://<domain-vercel>/api/revalidate` dan `REVALIDATE_SECRET`
-   yang sama di Render agar konten baru langsung menyegarkan cache.
-6. Verifikasi setelah deploy (halaman publik harus dari cache CDN, rute privat ber-nonce):
+1. Import repo di Vercel dan biarkan **Root Directory** di akar repo agar `vercel.json`
+   terbaca. Jangan membuat proyek terpisah untuk API dan web.
+2. Vercel membangun tiap service dengan `installCommand`/`buildCommand` di `vercel.json`.
+   `packages/shared` dibangun lebih dulu untuk API dan web. `apps/web/vercel.json` lama sudah
+   dihapus; jangan menambahkan konfigurasi build di level atas karena tidak berlaku di mode
+   services.
+   Service `api` memakai `entrypoint: "src/main.ts"` dan `outputDirectory: "."` agar builder
+   NestJS mengompilasi sumber dan tidak memindahkan `dist/main.js` ke akar fungsi. Tanpa itu,
+   proyek ESM dalam pnpm workspace (seperti repo ini) gagal memuat modul di Vercel Functions
+   (lihat vercel/vercel#17651).
+3. Isi environment variable proyek (Production dan Preview). Binding **tidak perlu diisi
+   manual**: Vercel menyuntikkan `API_URL` ke service `web` (target: `api`) dan `WEB_URL` ke
+   service `api` (target: `web`) saat runtime.
+
+   | Nama                                                      | Nilai                                                      |
+   | --------------------------------------------------------- | ---------------------------------------------------------- |
+   | `NEXT_PUBLIC_SITE_URL`                                    | `https://<domain-produksi>` (untuk canonical, sitemap, OG) |
+   | `NEXT_PUBLIC_SUPABASE_URL`                                | project Supabase                                           |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY`                           | anon key                                                   |
+   | `REVALIDATE_SECRET`                                       | sama di kedua service (minimal 16 karakter)                |
+   | `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `R2_*`, ... | lihat tabel API di bawah                                   |
+   | `CSP_REPORT_URI`                                          | opsional, endpoint laporan CSP                             |
+
+   `NEXT_PUBLIC_API_URL` **tidak wajib** di Vercel. Server memakai binding `API_URL`, sedangkan
+   browser memanggil `/api/...` di origin yang sama. Untuk pengembangan lokal, isi
+   `NEXT_PUBLIC_API_URL` seperti di `.env.example`.
+
+4. Jalankan `vercel dev` untuk menguji kedua service sekaligus secara lokal. Binding
+   disuntikkan otomatis dengan nama yang sama seperti di produksi.
+5. Build statis web memanggil API. Binding tidak tersedia saat build, jadi bila API belum hidup
+   build memakai cadangan `apps/web/src/data/public-snapshot.json`. Perbarui cadangan dengan
+   `pnpm snapshot:public -- --api=https://<domain>` lalu commit berkasnya sebelum deploy.
+   **Build memanggil API**: `/`, `/siaran`, dan halaman info di-prerender saat build; tanpa
+   cadangan build tetap sukses tetapi beranda kosong sampai revalidasi pertama.
+6. Revalidasi cache berjalan lewat binding: service `api` memanggil `POST /api/revalidate` di
+   `WEB_URL`. `REVALIDATE_SECRET` harus sama di kedua service. `FRONTEND_REVALIDATE_URL` hanya
+   perlu diisi untuk lokal/deployment non-services atau bila ingin override.
+7. Verifikasi setelah deploy (halaman publik harus dari cache CDN, rute privat ber-nonce):
 
    ```bash
    curl -s -D - -o /dev/null https://<domain>/ | grep -iE '^(x-vercel-cache|cache-control)'
@@ -784,19 +809,9 @@ Konsekuensi yang perlu diketahui:
 pesan versi pnpm tidak dikenal, set env `ENABLE_EXPERIMENTAL_COREPACK=1` di project Vercel agar
 Corepack memasang versi yang diminta `package.json`.
 
-**API (Render)**
-
-Blueprint tersedia di `render.yaml` di akar repo. Render membaca konfigurasi ini saat
-membuat Web Service (Root Directory tetap `apps/api`):
-
-1. Build: `pnpm install --frozen-lockfile && pnpm --filter @webdakwah/shared build && pnpm --filter api build`.
-2. Start: `pnpm --filter api db:migrate && node apps/api/dist/main.js` (migrasi jalan otomatis
-   saat start; butuh `DIRECT_URL`).
-3. Health check path: `/health`.
-4. Isi env yang ditandai `sync: false` di `render.yaml` (`DATABASE_URL`, `DIRECT_URL`,
-   `SUPABASE_URL`, `FRONTEND_ORIGINS`, `R2_*`, dsb). Nilai batas laju/kuota punya default.
-   Set `FRONTEND_ORIGINS` ke domain Vercel dan lengkapi `R2_*` (termasuk CORS bucket ke
-   domain web).
+**Catatan Render (lama)**: `render.yaml` masih tersimpan untuk deployment API terpisah, tetapi
+tidak dipakai oleh proyek Vercel multi-service ini. Migrasi database tetap bisa dijalankan dengan
+`pnpm --filter api db:migrate` (butuh `DIRECT_URL`) sebelum deploy pertama.
 
 ## Visual Hero
 
@@ -868,26 +883,28 @@ alasannya.
 - Setelah R2 siap, `registerVideoAllowedHost(new URL(R2_PUBLIC_BASE_URL).hostname)` berlaku di
   `StorageService`, sehingga isi media dari bucket ini tetap disetujui saat disaring sebagai VIDEO.
 
-**Render**
+**Render (lama, opsional)**
 
-- Root directory tetap `apps/api`. Blueprint `render.yaml` di root.
+- Hanya relevan bila API masih dijalankan terpisah dari proyek Vercel services.
+- Root directory `apps/api`; blueprint `render.yaml` di root.
 - Build: `pnpm install --frozen-lockfile && pnpm --filter @webdakwah/shared build && pnpm --filter api build`.
 - Start: `pnpm --filter api db:migrate && node apps/api/dist/main.js` (migrasi otomatis; butuh `DIRECT_URL`).
 - Health check path: `/health`.
 - Isi env non-sinkron (di `render.yaml`) `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`,
   `FRONTEND_ORIGINS`, `R2_*`, `REVALIDATE_SECRET`, `THROTTLE_*`, `UPLOAD_QUOTA_*`.
 
-**Vercel**
+**Vercel (services)**
 
-- Root directory: `apps/web` (Next.js 16). Build/install command dari `apps/web/vercel.json`,
-  region `sin1`.
-- API **tidak diimpor** ke Vercel. Web menghubungi API melalui `NEXT_PUBLIC_API_URL` (URL Render).
+- Satu proyek, dua service dari `vercel.json` di akar repo. Root Directory proyek adalah akar
+  repo, bukan `apps/web`.
+- API tidak diimpor sebagai proyek terpisah. Server web memanggil API lewat binding `API_URL`;
+  browser memanggil `/api/...` relatif. API memanggil web lewat binding `WEB_URL`.
 - Halaman publik statis/ISR sejak Fase 41: `x-vercel-cache` harus `HIT`/`MISS`/`STALE` dan
   `Cache-Control` memuat `s-maxage=60`, bukan `private, no-store`.
 - Isi `NEXT_PUBLIC_SITE_URL` (domain produksi), `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `REVALIDATE_SECRET` (sama dengan API).
-- Webhook revalidasi: `POST /api/revalidate` dengan `x-revalidate-secret`; dua sisi (API + web)
-  mengisi `FRONTEND_REVALIDATE_URL` ke `https://<vercel-domain>/api/revalidate`.
+- Webhook revalidasi: `POST /api/revalidate` dengan `x-revalidate-secret`, dibentuk otomatis dari
+  `WEB_URL`. `FRONTEND_REVALIDATE_URL` hanya untuk override di luar Vercel services.
 
 ### Masalah umum
 

@@ -77,6 +77,16 @@ export class StorageService {
     return this.settings !== null;
   }
 
+  /** Public accessor for the R2 bucket name (required by ContentsService R2 cleanup logic). */
+  get bucketName(): string {
+    return this.settings?.bucket ?? '';
+  }
+
+  /** Public accessor for the S3 client (required by ContentsService R2 cleanup logic). */
+  get getClient(): S3Client {
+    return this.settings!.client;
+  }
+
   async createPresignedPut(profileId: string, input: UploadRequest) {
     if (!this.settings) {
       throw new ServiceUnavailableException(

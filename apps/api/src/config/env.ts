@@ -15,7 +15,12 @@ export const envSchema = z.object({
   SUPABASE_JWT_SECRET: z.string().min(32).optional(),
   /** Opsional: override endpoint JWKS (mis. saat memakai domain kustom). */
   SUPABASE_JWKS_URL: z.url().optional(),
-  /** Webhook revalidasi cache web; keduanya harus diisi agar aktif. */
+  /**
+   * Binding internal ke service `web` di Vercel services. Vercel mengisi nilai
+   * ini saat runtime; jangan diatur manual. Dipakai membentuk webhook revalidasi.
+   */
+  WEB_URL: z.url().optional(),
+  /** Override webhook revalidasi (lokal/deployment non-services). */
   FRONTEND_REVALIDATE_URL: z.url().optional(),
   REVALIDATE_SECRET: z.string().min(16).optional(),
   /** Cloudflare R2 untuk unggah media; semua wajib agar fitur aktif. */

@@ -1,14 +1,13 @@
 import { userProfileSchema, type UserProfile } from '@webdakwah/shared';
 import { cache } from 'react';
 
+import { serverApiUrl } from '../api/base-url';
 import { createSupabaseServerClient } from '../supabase/server';
 
 export type Viewer =
   | { status: 'unconfigured' }
   | { status: 'anonymous' }
   | { status: 'authenticated'; email: string; profile: UserProfile | null };
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 /**
  * Sesi pengguna untuk Server Component. Role diambil dari API (diverifikasi
@@ -37,7 +36,7 @@ export const getViewer = cache(async (): Promise<Viewer> => {
     return { status: 'authenticated', email: user.email ?? '', profile: null };
   }
 
-  const response = await fetch(`${API_URL}/api/me`, {
+  const response = await fetch(serverApiUrl('/me'), {
     headers: { authorization: `Bearer ${session.access_token}` },
     cache: 'no-store',
   });

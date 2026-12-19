@@ -17,13 +17,13 @@ import {
 import { cache } from 'react';
 
 import { PUBLIC_CONTENT_TAG } from '../cache-tags';
+import { serverApiUrl } from './base-url';
 import {
   getSnapshotResponse,
   isSnapshotFallbackActive,
   snapshotGeneratedAt,
 } from './public-snapshot';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const REVALIDATE_SECONDS = 60;
 const SITEMAP_MAX_PAGES = 20;
 
@@ -50,7 +50,7 @@ async function requestParsed<T>(
   let response: Response;
 
   try {
-    response = await fetch(`${API_URL}/api${path}`, {
+    response = await fetch(serverApiUrl(path), {
       next: { revalidate: revalidateSeconds, tags: [PUBLIC_CONTENT_TAG] },
     });
   } catch {

@@ -1,7 +1,6 @@
+import { serverApiUrl } from './base-url';
 import { fetchWithTimeout, RequestTimeoutError } from '../http/resilience';
 import { createSupabaseServerClient } from '../supabase/server';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 export class ApiError extends Error {
   constructor(
@@ -55,7 +54,7 @@ export async function apiFetch<T>(
 
   try {
     // Server Render gratis bisa tertidur; 10 detik per percobaan, dua kali ulang.
-    response = await fetchWithTimeout(`${API_URL}/api${path}`, {
+    response = await fetchWithTimeout(serverApiUrl(path), {
       method: options.method ?? 'GET',
       headers: {
         authorization: `Bearer ${session.access_token}`,

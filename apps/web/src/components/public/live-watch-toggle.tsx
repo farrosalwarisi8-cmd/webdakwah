@@ -6,7 +6,16 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+/**
+ * Di Vercel services, browser memanggil `/api/...` di origin yang sama dan
+ * rewrite publik meneruskannya ke service `api`. `NEXT_PUBLIC_API_URL` hanya
+ * dipakai saat pengembangan lokal, ketika web dan API berjalan di port berbeda.
+ */
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL ?? ''}/api${path}`;
+}
 
 export interface UseLiveWatchesResult {
   watcherCount: number;
@@ -59,7 +68,7 @@ export function useLiveWatches(channelId: string): UseLiveWatchesResult {
     async function load() {
       try {
         const [countResponse, token] = await Promise.all([
-          fetch(`${API_URL}/api/broadcast/public/${encodeURIComponent(channelId)}/watching-count`, {
+          fetch(apiUrl(`/broadcast/public/${encodeURIComponent(channelId)}/watching-count`), {
             cache: 'no-store',
           }),
           getAccessToken(),
@@ -76,7 +85,7 @@ export function useLiveWatches(channelId: string): UseLiveWatchesResult {
         if (!token) return;
 
         const statusResponse = await fetch(
-          `${API_URL}/api/broadcast/watch/${encodeURIComponent(channelId)}`,
+          apiUrl(`/broadcast/watch/${encodeURIComponent(channelId)}`),
           { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
         );
 
@@ -116,14 +125,11 @@ export function useLiveWatches(channelId: string): UseLiveWatchesResult {
         return;
       }
 
-      const response = await fetch(
-        `${API_URL}/api/broadcast/watch/${encodeURIComponent(channelId)}`,
-        {
-          method: watching ? 'DELETE' : 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
-        },
-      );
+      const response = await fetch(apiUrl(`/broadcast/watch/${encodeURIComponent(channelId)}`), {
+        method: watching ? 'DELETE' : 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
 
       if (!response.ok) {
         setError(await readMessage(response, 'Gagal memperbarui status ikut siaran.'));
