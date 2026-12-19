@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthProfile } from '../src/modules/auth/auth.types.js';
 import { ContentsService } from '../src/modules/contents/contents.service.js';
+import type { EmailService } from '../src/modules/notifications/email.service.js';
 import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
@@ -175,6 +176,46 @@ describe('NotificationsService', () => {
     prisma.notification.create.mockClear();
     await service.notifyPublished(admin, { ...content, author: admin });
     expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('mengirim email notifikasi ke penulis dan admin, dan tetap lanjut bila email gagal', async () => {
+    const prisma = {
+      notification: {
+        create: vi.fn().mockResolvedValue({ id: NOTIFICATION_ID }),
+        createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      profile: {
+        findMany: vi.fn().mockResolvedValue([{ id: admin.id, email: admin.email }]),
+      },
+    };
+    const email = { sendNotification: vi.fn().mockResolvedValue(undefined) };
+    const service = new NotificationsService(
+      prisma as unknown as PrismaService,
+      email as unknown as EmailService,
+    );
+    const content = { id: CONTENT_ID, title: 'Kajian', author };
+
+    await service.notifyPublished(admin, content);
+    expect(email.sendNotification).toHaveBeenCalledWith({
+      to: author.email,
+      title: 'Konten Anda sudah terbit',
+      message: expect.stringContaining('Kajian'),
+      href: `/dashboard/konten/${CONTENT_ID}`,
+    });
+
+    email.sendNotification.mockClear();
+    await service.notifySubmitted(contributor, { id: CONTENT_ID, title: 'Kajian Baru' });
+    expect(email.sendNotification).toHaveBeenCalledWith({
+      to: admin.email,
+      title: 'Konten baru menunggu review',
+      message: expect.stringContaining('Kajian Baru'),
+      href: `/dashboard/moderasi/${CONTENT_ID}`,
+    });
+
+    email.sendNotification.mockClear();
+    email.sendNotification.mockRejectedValueOnce(new Error('email mati'));
+    await expect(service.notifyPublished(admin, content)).resolves.toBeUndefined();
+    expect(prisma.notification.create).toHaveBeenCalled();
   });
 });
 

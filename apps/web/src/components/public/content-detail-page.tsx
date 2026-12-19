@@ -8,9 +8,11 @@ import { renderBodyHtml } from '@/lib/body-html';
 import { CONTENT_SECTIONS, contentPath, sectionPath } from '@/lib/content-routes';
 import { CONTENT_TYPE_VISUALS, domainFromUrl } from '@/lib/content-visuals';
 import { formatDate } from '@/lib/format';
+import { canonicalContentUrl } from '@/lib/share';
 
 import { AudioDetailPlayer } from './audio-detail-player';
 import { BookmarkButton } from './bookmark-button';
+import { PrintButton } from './print-button';
 import { SiteFooter } from './site-footer';
 import { ShareBar } from './share-bar';
 import { SiteHeader } from './site-header';
@@ -52,15 +54,20 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
 
   const byline = content?.speaker?.name ?? content?.author.fullName ?? 'Tim WebDakwah';
   const bylineLabel = content?.speaker ? 'Penceramah' : 'Penulis';
+  const printUrl = content
+    ? canonicalContentUrl(content.type, content.slug, process.env.NEXT_PUBLIC_SITE_URL)
+    : null;
 
   return (
-    <div className="min-h-dvh bg-white">
-      <SiteHeader />
+    <div className="min-h-dvh bg-white print:bg-white">
+      <div className="print:hidden">
+        <SiteHeader />
+      </div>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 print:max-w-none print:p-0">
         <Link
           href={sectionPath(type)}
-          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-600 transition hover:text-brand-700"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-600 transition hover:text-brand-700 print:hidden"
         >
           <ArrowLeft aria-hidden className="size-4" />
           Kembali ke {section.title}
@@ -120,7 +127,8 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                     {content.categories[0] ? ` · ${content.categories[0].name}` : ''}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  {content.type === 'ARTICLE' ? <PrintButton /> : null}
                   <BookmarkButton item={content} />
                   <ShareBar type={content.type} slug={content.slug} title={content.title} />
                 </div>
@@ -245,7 +253,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                 ) : null}
 
                 {content.mediaUrl ? (
-                  <div className="mt-8 lg:hidden">
+                  <div className="mt-8 lg:hidden print:hidden">
                     <a
                       href={content.mediaUrl}
                       target="_blank"
@@ -264,7 +272,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                 ) : null}
               </div>
 
-              <aside className="lg:sticky lg:top-24">
+              <aside className="lg:sticky lg:top-24 print:hidden">
                 <div className="rounded-3xl border border-ink-200/80 bg-surface-soft p-5">
                   <div className="flex items-center gap-3">
                     <span
@@ -327,11 +335,19 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                 </div>
               </aside>
             </div>
+
+            {content.type === 'ARTICLE' && printUrl ? (
+              <p className="mt-8 hidden border-t border-ink-200 pt-3 text-xs text-ink-600 print:block">
+                Sumber: {printUrl} · WebDakwah
+              </p>
+            ) : null}
           </article>
         )}
       </main>
 
-      <SiteFooter />
+      <div className="print:hidden">
+        <SiteFooter />
+      </div>
     </div>
   );
 }

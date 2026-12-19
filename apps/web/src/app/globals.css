@@ -391,3 +391,32 @@
     @apply mt-2 text-sm leading-relaxed text-ink-700;
   }
 }
+
+/* Cetak/unduh PDF artikel: latar putih dan tautan menampilkan alamatnya. */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  @page {
+    margin: 16mm;
+  }
+
+  .content-body {
+    font-size: 11pt;
+    line-height: 1.65;
+  }
+
+  .content-body img,
+  .content-body table {
+    break-inside: avoid;
+  }
+
+  .content-body a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 0.75em;
+    word-break: break-all;
+  }
+}

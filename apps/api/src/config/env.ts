@@ -27,6 +27,10 @@ export const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   /** Bucket Supabase Storage untuk unggah media (default `media`). */
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default('media'),
+  /** Kunci API Resend untuk email notifikasi (opsional; tanpa ini email dilewati). */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  /** Pengirim email notifikasi, mis. `WebDakwah <notifikasi@domain>` (opsional). */
+  EMAIL_FROM: z.string().min(1).optional(),
   /** Batas anti-banjir (permintaan/menit). Endpoint terautentikasi dihitung per pengguna. */
   THROTTLE_GLOBAL_PER_MIN: z.coerce.number().int().positive().default(600),
   THROTTLE_UPLOAD_PER_MIN: z.coerce.number().int().positive().default(10),

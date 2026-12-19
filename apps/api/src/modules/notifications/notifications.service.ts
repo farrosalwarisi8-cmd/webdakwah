@@ -1,8 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { PaginationQuery } from '@webdakwah/shared';
 
 import type { AuthProfile } from '../auth/auth.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { EmailService } from './email.service.js';
 
 interface NotifiedContent {
   id: string;
@@ -27,7 +28,10 @@ function truncate(value: string, max: number): string {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly email?: EmailService,
+  ) {}
 
   async list(profile: AuthProfile, query: PaginationQuery) {
     const where = { userId: profile.id };
@@ -97,24 +101,34 @@ export class NotificationsService {
     try {
       const admins = await this.prisma.profile.findMany({
         where: { role: 'ADMIN', isActive: true, id: { not: actor.id } },
-        select: { id: true },
+        select: { id: true, email: true },
       });
 
       if (admins.length === 0) return;
+
+      const title = 'Konten baru menunggu review';
+      const message = truncate(
+        `"${content.title}" dari ${displayName(actor)} menunggu ditinjau.`,
+        500,
+      );
+      const href = `/dashboard/moderasi/${content.id}`;
 
       await this.prisma.notification.createMany({
         data: admins.map((admin) => ({
           userId: admin.id,
           type: 'CONTENT_SUBMITTED' as const,
-          title: 'Konten baru menunggu review',
-          message: truncate(
-            `"${content.title}" dari ${displayName(actor)} menunggu ditinjau.`,
-            500,
-          ),
-          href: `/dashboard/moderasi/${content.id}`,
+          title,
+          message,
+          href,
           contentId: content.id,
         })),
       });
+
+      await Promise.all(
+        admins
+          .filter((admin) => Boolean(admin.email))
+          .map((admin) => this.email?.sendNotification({ to: admin.email, title, message, href })),
+      );
     } catch (error) {
       this.logger.warn(`Gagal membuat notifikasi review: ${(error as Error).message}`);
     }
@@ -157,6 +171,8 @@ export class NotificationsService {
       message: string;
     },
   ) {
+    const href = `/dashboard/konten/${content.id}`;
+
     try {
       await this.prisma.notification.create({
         data: {
@@ -164,12 +180,23 @@ export class NotificationsService {
           type: notification.type,
           title: notification.title,
           message: notification.message,
-          href: `/dashboard/konten/${content.id}`,
+          href,
           contentId: content.id,
         },
       });
     } catch (error) {
       this.logger.warn(`Gagal membuat notifikasi konten: ${(error as Error).message}`);
+    }
+
+    try {
+      await this.email?.sendNotification({
+        to: content.author.email,
+        title: notification.title,
+        message: notification.message,
+        href,
+      });
+    } catch (error) {
+      this.logger.warn(`Gagal mengirim email notifikasi konten: ${(error as Error).message}`);
     }
   }
 }

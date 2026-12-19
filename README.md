@@ -3,12 +3,11 @@
 Website dakwah berbahasa Indonesia: artikel, audio kajian, video pendek, dan tautan rujukan.
 Konten ditulis oleh **Kontributor**, lalu ditinjau dan diterbitkan oleh **Admin**.
 
-> Status: **Fase 42 — Konten cadangan saat build**. Build memakai cadangan
-> `public-snapshot.json` bila API mati, di atas Fase 41 (halaman publik statis/ISR dengan CSP dua
-> jalur: statis untuk publik, nonce untuk rute privat). Fitur Fase 40 (audit UX dan ketahanan),
-> Fase 39 (bagikan), Fase 38 (halaman informasi), CSP **Report-Only** (Fase 37), dan halaman
-> status Fase 36 tetap berjalan. Unduh artikel sebagai PDF dan email notifikasi kontributor belum
-> dikerjakan karena menunggu keputusan pemilik.
+> Status: **Fase 43 — Unduh artikel sebagai PDF dan email notifikasi kontributor**. Di atas
+> Fase 42 (konten cadangan saat build), Fase 41 (halaman publik statis/ISR dengan CSP dua jalur:
+> statis untuk publik, nonce untuk rute privat), Fase 40 (audit UX dan ketahanan), Fase 39
+> (bagikan), Fase 38 (halaman informasi), CSP **Report-Only** (Fase 37), dan halaman status
+> Fase 36 yang tetap berjalan.
 
 ## Teknologi
 
@@ -143,6 +142,12 @@ Status konten: `DRAFT → PENDING_REVIEW → PUBLISHED`, dengan `REJECTED → DR
   **Tandai dibaca**, dan **Tandai semua dibaca**. Setiap pengguna hanya bisa membaca dan menandai
   notifikasinya sendiri. Pembuatan notifikasi bersifat best-effort: kegagalan notifikasi tidak
   membatalkan terbit/tolak yang sudah berhasil.
+- **Email notifikasi (Fase 43)**: bila `RESEND_API_KEY` dan `EMAIL_FROM` diisi di env API,
+  notifikasi yang sama dikirim lewat email (Resend REST API, tanpa SDK): penulis menerima email
+  saat kontennya terbit atau ditolak, dan admin aktif lain menerima email saat ada konten
+  diajukan. Tautan email menuju halaman dashboard memakai origin pertama `FRONTEND_ORIGINS`.
+  Bila env kosong, email dilewati tanpa error; kegagalan email hanya dicatat dan tidak
+  menggagalkan aksi. Aturan ini dites di `apps/api/test/email.service.test.ts`.
 
 ### Sanitasi isi konten
 
@@ -332,8 +337,14 @@ Daftar taksonomi hanya memuat `name` dan `slug` agar id internal tidak bocor. `G
 - URL yang dibagikan memakai slug yang dienkode dan origin situs; bila `NEXT_PUBLIC_SITE_URL`
   tidak sah, tombol menyalin path relatif daripada alamat setengah jadi. Aturan ini dites di
   `apps/web/src/lib/share.test.ts`.
-- Fitur yang **belum** dikerjakan dan menunggu keputusan: unduh artikel sebagai PDF dan email
-  notifikasi untuk kontributor.
+- **Unduh artikel sebagai PDF (Fase 43)**: halaman `/artikel/[slug]` menampilkan tombol
+  **Unduh PDF** di dekat tombol **Simpan** dan **Bagikan**. Tombol membuka dialog cetak
+  peramban agar pengguna memilih **Simpan sebagai PDF**; tanpa pustaka PDF tambahan, teks Arab
+  dan gambar ikut tercetak. Saat dicetak, header, footer, sidebar, tombol aksi, dan tautan
+  kembali disembunyikan, tautan eksternal di isi menampilkan alamatnya, dan baris sumber
+  (`NEXT_PUBLIC_SITE_URL` + slug) ditambahkan di akhir artikel.
+
+Email notifikasi untuk kontributor dijelaskan pada bagian **Notifikasi review** di atas.
 
 ### Audit UX dan ketahanan (Fase 40)
 
@@ -909,11 +920,17 @@ alasannya.
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `REVALIDATE_SECRET` (sama dengan API).
 - Webhook revalidasi: `POST /api/revalidate` dengan `x-revalidate-secret`, isi
   `FRONTEND_REVALIDATE_URL=https://<domain-produksi>/api/revalidate` di env API.
+- Email notifikasi (opsional): isi `RESEND_API_KEY` dan `EMAIL_FROM` (mis.
+  `WebDakwah <notifikasi@domain-produksi>`) di env API. Tanpa keduanya, notifikasi dalam
+  aplikasi tetap jalan dan email dilewati.
 
 ### Masalah umum
 
 - **Unggah media gagal 503**: isi `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` di env API,
   lalu pastikan bucket `media` (atau `SUPABASE_STORAGE_BUCKET`) sudah dibuat dan bersifat Public.
+- **Email notifikasi tidak terkirim**: pastikan `RESEND_API_KEY` dan `EMAIL_FROM` diisi di env
+  API, domain pengirim sudah diverifikasi di Resend, dan cek Runtime Logs untuk pesan
+  `Email notifikasi gagal`/`Tidak bisa mengirim email notifikasi`.
 - **Mixed content stream `http`**: alamat siaran `http` dipaksa `EXTERNAL` (browser memblokir
   audio http di halaman https). Ganti ke `https` atau `EMBED`.
 - **Render tertidur**: Render sleep (free tier) merender halaman jeda 30–60 detik saat pertama kali
