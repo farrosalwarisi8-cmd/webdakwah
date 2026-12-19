@@ -760,11 +760,14 @@ Repo ini dideploy sebagai **satu proyek Vercel** dengan dua service yang didefin
    `packages/shared` dibangun lebih dulu untuk API dan web. `apps/web/vercel.json` lama sudah
    dihapus; jangan menambahkan konfigurasi build di level atas karena tidak berlaku di mode
    services.
-   Service `api` memakai `entrypoint: "vercel-entry.js"`. File kecil itu mengimpor
-   `dist/main.js` hasil `nest build`, sehingga Vercel menelusuri JavaScript biasa yang sudah
-   memuat metadata dekorator, bukan sumber `.ts` berdekorator. Tanpa itu, proyek ESM dalam pnpm
-   workspace (seperti repo ini) gagal memuat modul atau kehilangan symlink `node_modules` di
-   Vercel Functions (lihat vercel/vercel#17651 dan #17712).
+   Service `api` memakai `entrypoint: "vercel-entry.js"` dan `outputDirectory: "."`. File kecil
+   itu mengimpor `dist/main.js` hasil `nest build`, sehingga Vercel menelusuri JavaScript biasa
+   yang sudah memuat metadata dekorator, bukan sumber `.ts` berdekorator. `outputDirectory: "."`
+   mencegah Vercel mengambil `dist/main.js` dan meletakkannya di `/var/task/main.js` tanpa
+   `package.json` `"type": "module"` di sebelahnya; Vercel lalu membundel `vercel-entry.js` di
+   jalur repo aslinya (`apps/api/vercel-entry.js`). Tanpa itu, proyek ESM dalam pnpm workspace
+   (seperti repo ini) gagal memuat modul atau kehilangan symlink `node_modules` di Vercel
+   Functions (lihat vercel/vercel#17651 dan #17712).
 3. Isi environment variable proyek (Production dan Preview). Binding **tidak perlu diisi
    manual**: Vercel menyuntikkan `API_URL` ke service `web` (target: `api`) saat runtime.
    Binding `api` ke `web` sengaja tidak dipasang karena Vercel menolak binding dua arah
