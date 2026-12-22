@@ -5,7 +5,7 @@
   "description": "Website dakwah: artikel, audio kajian, video pendek, dan link rujukan.",
   "packageManager": "pnpm@12.18.0",
   "engines": {
-    "node": ">=20.9.0"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "turbo run dev",
