@@ -8,6 +8,7 @@ import { renderBodyHtml } from '@/lib/body-html';
 import { CONTENT_SECTIONS, contentPath, sectionPath } from '@/lib/content-routes';
 import { CONTENT_TYPE_VISUALS, domainFromUrl } from '@/lib/content-visuals';
 import { formatDate } from '@/lib/format';
+import { estimateReadingMinutes } from '@/lib/reading-time';
 import { canonicalContentUrl } from '@/lib/share';
 
 import { AudioDetailPlayer } from './audio-detail-player';
@@ -57,6 +58,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
   const printUrl = content
     ? canonicalContentUrl(content.type, content.slug, process.env.NEXT_PUBLIC_SITE_URL)
     : null;
+  const readingMinutes = content?.type === 'ARTICLE' ? estimateReadingMinutes(content.body) : null;
 
   return (
     <div className="min-h-dvh bg-white print:bg-white">
@@ -67,11 +69,26 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 print:max-w-none print:p-0">
         <Link
           href={sectionPath(type)}
-          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-600 transition hover:text-brand-700 print:hidden"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-600 transition hover:text-brand-700 sm:hidden print:hidden"
         >
           <ArrowLeft aria-hidden className="size-4" />
           Kembali ke {section.title}
         </Link>
+
+        <nav
+          aria-label="Remah roti"
+          className="hidden items-center gap-2 py-3 text-xs text-ink-600 sm:flex print:hidden"
+        >
+          <Link href="/" className="transition hover:text-brand-700">
+            Beranda
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={sectionPath(type)} className="transition hover:text-brand-700">
+            {section.title}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="min-w-0 truncate text-ink-700">{content?.title ?? 'Detail konten'}</span>
+        </nav>
 
         {error || !content ? (
           <div
@@ -125,6 +142,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                   <p className="mt-0.5 text-xs text-ink-600">
                     {content.publishedAt ? formatDate(content.publishedAt) : 'Baru terbit'}
                     {content.categories[0] ? ` · ${content.categories[0].name}` : ''}
+                    {readingMinutes ? ` · ± ${readingMinutes} menit baca` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">

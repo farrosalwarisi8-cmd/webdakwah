@@ -123,10 +123,11 @@ export async function getPublicList(type: ContentType, page: number): Promise<Pu
 }
 
 export async function getPublicListByFilter(
-  filter: { category?: string; tag?: string; speaker?: string },
+  filter: { type?: ContentType; category?: string; tag?: string; speaker?: string },
   page: number,
 ): Promise<PublicContentList> {
   const params = new URLSearchParams({ page: String(page) });
+  if (filter.type) params.set('type', filter.type);
   if (filter.category) params.set('category', filter.category);
   if (filter.tag) params.set('tag', filter.tag);
   if (filter.speaker) params.set('speaker', filter.speaker);
@@ -148,14 +149,15 @@ export async function getPublicSpeakers() {
 
 export async function getPublicSearch(
   query: string,
-  type: ContentType | null,
+  filter: { type?: ContentType | null; category?: string; tag?: string; speaker?: string },
   page: number,
 ): Promise<PublicContentList> {
   const params = new URLSearchParams({ q: query, page: String(page) });
 
-  if (type) {
-    params.set('type', type);
-  }
+  if (filter.type) params.set('type', filter.type);
+  if (filter.category) params.set('category', filter.category);
+  if (filter.tag) params.set('tag', filter.tag);
+  if (filter.speaker) params.set('speaker', filter.speaker);
 
   return fetchParsed(`/public/search?${params.toString()}`, publicContentListSchema);
 }

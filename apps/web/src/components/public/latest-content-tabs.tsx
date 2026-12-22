@@ -70,11 +70,15 @@ export function LatestContentTabs({ items }: { items: PublicContentSummary[] }) 
         </div>
       ) : (
         <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((item) => (
-            <li key={item.id}>
-              <PublicContentCard item={item} />
-            </li>
-          ))}
+          {visible.map((item, index) => {
+            const isLead = active === 'ALL' && index === 0 && visible.length > 1;
+
+            return (
+              <li key={item.id} className={isLead ? 'sm:col-span-2' : undefined}>
+                <PublicContentCard item={item} featured={isLead} />
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

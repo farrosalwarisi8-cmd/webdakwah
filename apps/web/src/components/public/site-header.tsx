@@ -94,7 +94,7 @@ export function SiteHeader() {
           </Link>
           <Link
             href="/daftar"
-            className="hidden min-h-11 items-center px-2 text-sm font-medium text-ink-600 transition hover:text-brand-800 sm:inline-flex"
+            className="hidden min-h-11 items-center px-2 text-sm font-medium text-ink-600 transition hover:text-brand-800 lg:inline-flex"
           >
             Daftar
           </Link>

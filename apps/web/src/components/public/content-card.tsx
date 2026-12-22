@@ -26,7 +26,14 @@ function mediaMeta(item: PublicContentSummary): string {
   return item.speaker?.name ?? item.author.fullName ?? 'Tim WebDakwah';
 }
 
-export function PublicContentCard({ item }: { item: PublicContentSummary }) {
+export function PublicContentCard({
+  item,
+  featured = false,
+}: {
+  item: PublicContentSummary;
+  /** Kartu utama yang lebih lebar: media di kiri, teks di kanan pada layar sm ke atas. */
+  featured?: boolean;
+}) {
   const visual = CONTENT_TYPE_VISUALS[item.type];
   const Icon = visual.icon;
   const { track, currentTime, duration } = useAudioPlayer();
@@ -35,11 +42,15 @@ export function PublicContentCard({ item }: { item: PublicContentSummary }) {
   const domain = domainFromUrl(item.mediaUrl);
 
   return (
-    <article className="card-lift group relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-soft hover:border-brand-200">
+    <article
+      className={`card-lift group relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-soft hover:border-brand-200 ${
+        featured ? 'sm:grid sm:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]' : ''
+      }`}
+    >
       <div
-        className={`relative isolate overflow-hidden ${MEDIA_ASPECT[item.type]} ${
-          item.type === 'LINK' ? 'bg-surface-soft' : visual.mediaPanel
-        }`}
+        className={`relative isolate overflow-hidden ${
+          featured ? 'min-h-[200px] sm:min-h-[280px] sm:h-full' : MEDIA_ASPECT[item.type]
+        } ${item.type === 'LINK' ? 'bg-surface-soft' : visual.mediaPanel}`}
       >
         {item.type === 'LINK' ? (
           <>
@@ -159,7 +170,11 @@ export function PublicContentCard({ item }: { item: PublicContentSummary }) {
           </span>
         </div>
 
-        <h3 className="mt-3 line-clamp-2 text-[17px] leading-snug font-semibold text-ink-900">
+        <h3
+          className={`mt-3 line-clamp-2 leading-snug font-semibold text-ink-900 ${
+            featured ? 'text-xl sm:text-2xl' : 'text-[17px]'
+          }`}
+        >
           <Link
             href={contentPath(item.type, item.slug)}
             className="transition group-hover:text-brand-700"
@@ -169,7 +184,11 @@ export function PublicContentCard({ item }: { item: PublicContentSummary }) {
         </h3>
 
         {item.excerpt ? (
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-ink-600">{item.excerpt}</p>
+          <p
+            className={`mt-2 leading-relaxed text-ink-600 ${featured ? 'line-clamp-3 text-sm sm:text-base' : 'line-clamp-2 text-sm'}`}
+          >
+            {item.excerpt}
+          </p>
         ) : null}
 
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-ink-100 pt-3.5">

@@ -1,5 +1,5 @@
 import type { PublicContentSummary, PublicHighlights, PublicLatest } from '@webdakwah/shared';
-import { ArrowRight, BookOpen, Search, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BookOpen, Search, ShieldCheck, UserRound } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -20,7 +20,7 @@ import {
   contentPath,
   sectionPath,
 } from '@/lib/content-routes';
-import { CONTENT_TYPE_VISUALS } from '@/lib/content-visuals';
+import { CONTENT_TYPE_VISUALS, domainFromUrl } from '@/lib/content-visuals';
 import { formatDate } from '@/lib/format';
 import { HERO_AYAT, HERO_IMAGE, isHeroAyatComplete, type HeroAyat } from '@/lib/hero';
 
@@ -73,8 +73,84 @@ function HeroAyatCard({ ayat, className = '' }: { ayat: HeroAyat; className?: st
   );
 }
 
-/** Panel visual kolom kanan: foto, ayat, atau konten terbaru di atas pola. */
-function HeroPanel({ items }: { items: PublicContentSummary[] }) {
+/** Kartu unggulan editorial di kolom kanan hero. */
+function HeroFeaturedCard({ item }: { item: PublicContentSummary }) {
+  const visual = CONTENT_TYPE_VISUALS[item.type];
+  const Icon = visual.icon;
+  const href = contentPath(item.type, item.slug);
+  const domain = domainFromUrl(item.mediaUrl);
+  const byline = item.speaker?.name ?? item.author.fullName;
+  const coverLabel = item.type === 'LINK' ? 'Sumber eksternal' : 'Kategori';
+  const coverValue =
+    item.type === 'LINK'
+      ? (domain ?? 'Tautan rujukan')
+      : (item.categories[0]?.name ?? 'Kajian Islam');
+
+  return (
+    <article className="mx-auto w-full max-w-lg overflow-hidden rounded-[2rem] border border-ink-200 bg-white shadow-panel lg:max-w-none">
+      <div className={`relative isolate aspect-[16/10] overflow-hidden ${visual.mediaPanel}`}>
+        <div className="pattern-islamic absolute inset-0 opacity-60" />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-white/10 blur-3xl"
+        />
+        <div className="relative flex h-full flex-col justify-between p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-semibold text-ink-900 shadow-sm">
+              <Icon aria-hidden className="size-3.5" />
+              {visual.label}
+            </span>
+            <span className="text-[10px] font-semibold tracking-[0.2em] text-white/65 uppercase">
+              Pilihan editor
+            </span>
+          </div>
+
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold tracking-[0.2em] text-white/60 uppercase">
+                {coverLabel}
+              </p>
+              <p className="mt-1 truncate text-base font-semibold text-white sm:text-lg">
+                {coverValue}
+              </p>
+            </div>
+            <Icon aria-hidden className="size-16 shrink-0 text-white/15 sm:size-20" />
+          </div>
+        </div>
+      </div>
+
+      <div className="p-5 sm:p-6">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
+          {byline ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <UserRound aria-hidden className="size-3.5 shrink-0 text-brand-600" />
+              <span className="truncate">{byline}</span>
+            </span>
+          ) : null}
+          {byline ? <span aria-hidden>·</span> : null}
+          <span>{item.publishedAt ? formatDate(item.publishedAt) : 'Baru terbit'}</span>
+        </p>
+
+        <h2 className="mt-2 line-clamp-2 text-lg leading-snug font-semibold tracking-tight text-ink-950 sm:text-xl">
+          <Link href={href} className="transition hover:text-brand-700">
+            {item.title}
+          </Link>
+        </h2>
+
+        <Link
+          href={href}
+          className="btn-press mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand-900 px-4 text-sm font-semibold text-white transition hover:bg-brand-800"
+        >
+          {visual.featuredCta}
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+/** Panel visual kolom kanan: foto, ayat, atau konten unggulan di atas pola. */
+function HeroPanel({ item }: { item: PublicContentSummary | null }) {
   const ayat = isHeroAyatComplete(HERO_AYAT) ? HERO_AYAT : null;
 
   if (HERO_IMAGE) {
@@ -107,55 +183,26 @@ function HeroPanel({ items }: { items: PublicContentSummary[] }) {
     );
   }
 
+  if (ayat) {
+    return (
+      <div className="pattern-islamic relative mx-auto w-full max-w-lg overflow-hidden rounded-[2rem] border border-brand-900/40 bg-brand-950 p-3 shadow-panel sm:p-4 lg:max-w-none">
+        <HeroAyatCard ayat={ayat} className="border-0 bg-surface-soft" />
+      </div>
+    );
+  }
+
+  if (item) {
+    return <HeroFeaturedCard item={item} />;
+  }
+
   return (
-    <div className="pattern-islamic relative mx-auto w-full max-w-lg overflow-hidden rounded-[2rem] border border-brand-900/40 bg-brand-950 p-3 shadow-panel sm:p-4 lg:max-w-none">
-      <div className="relative rounded-[1.6rem] bg-surface-soft p-5 sm:p-6">
-        {ayat ? (
-          <HeroAyatCard ayat={ayat} className="border-0 bg-transparent p-0 shadow-none" />
-        ) : items.length > 0 ? (
-          <>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[10px] font-semibold tracking-[0.2em] text-brand-700 uppercase">
-                Terbaru
-              </p>
-              <Link
-                href="/cari"
-                className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-700 transition hover:text-brand-900"
-              >
-                Semua kajian
-                <ArrowRight aria-hidden className="size-3.5" />
-              </Link>
-            </div>
-            <ul className="mt-2 divide-y divide-ink-200/70">
-              {items.map((item) => (
-                <li key={item.id}>
-                  <Link
-                    href={contentPath(item.type, item.slug)}
-                    className="group block py-3.5 transition"
-                  >
-                    <span className="text-[10px] font-semibold tracking-[0.14em] text-ink-500 uppercase">
-                      {CONTENT_TYPE_VISUALS[item.type].label}
-                    </span>
-                    <span className="mt-1 line-clamp-2 block text-sm leading-snug font-semibold text-ink-900 transition group-hover:text-brand-700">
-                      {item.title}
-                    </span>
-                    <span className="mt-1 block text-xs text-ink-500">
-                      {item.publishedAt ? formatDate(item.publishedAt) : 'Baru terbit'}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <div className="py-8 text-center">
-            <BookOpen aria-hidden className="mx-auto size-6 text-brand-700" />
-            <p className="mt-3 text-sm font-medium text-ink-900">Belum ada kajian terbit.</p>
-            <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-500">
-              Materi yang sudah ditinjau admin akan tampil di sini.
-            </p>
-          </div>
-        )}
+    <div className="pattern-islamic mx-auto w-full max-w-lg overflow-hidden rounded-[2rem] border border-brand-900/40 bg-brand-950 p-3 shadow-panel sm:p-4 lg:max-w-none">
+      <div className="rounded-[1.6rem] bg-surface-soft px-5 py-10 text-center sm:py-12">
+        <BookOpen aria-hidden className="mx-auto size-6 text-brand-700" />
+        <p className="mt-3 text-sm font-medium text-ink-900">Belum ada kajian terbit.</p>
+        <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-ink-600">
+          Materi yang sudah ditinjau admin akan tampil di sini.
+        </p>
       </div>
     </div>
   );
@@ -193,13 +240,20 @@ export default async function HomePage() {
   }
 
   const latestItems = latest?.items ?? [];
-  const featured: PublicContentSummary | null =
+  const heroFeatured: PublicContentSummary | null =
     latestItems[0] ??
     highlights?.ARTICLE ??
     highlights?.AUDIO ??
     highlights?.VIDEO ??
     highlights?.LINK ??
     null;
+  // Sorotan memakai konten lain agar tidak sama dengan kartu unggulan di hero.
+  const featured: PublicContentSummary | null =
+    [highlights?.ARTICLE, highlights?.AUDIO, highlights?.VIDEO, highlights?.LINK].find(
+      (item): item is PublicContentSummary => Boolean(item) && item?.id !== heroFeatured?.id,
+    ) ??
+    latestItems.find((item) => item.id !== heroFeatured?.id) ??
+    heroFeatured;
 
   const topics = [
     ...categories.slice(0, 4).map((item) => ({
@@ -263,58 +317,65 @@ export default async function HomePage() {
                   </button>
                 </form>
 
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-sm lg:justify-start">
-                  <a
-                    href="#terbaru"
-                    className="group inline-flex min-h-11 items-center gap-1.5 font-medium text-ink-700 transition hover:text-brand-800"
-                  >
-                    Lihat kajian terbaru
-                    <ArrowRight
-                      aria-hidden
-                      className="size-3.5 transition-transform duration-200 group-hover:translate-x-1"
-                    />
-                  </a>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
                   <Link
                     href="/cari"
-                    className="inline-flex min-h-11 items-center font-medium text-ink-500 transition hover:text-brand-800"
+                    className="btn-press inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand-900 px-5 text-sm font-semibold text-white transition hover:bg-brand-800"
                   >
-                    Telusuri seluruh arsip
+                    Jelajahi kajian
+                    <ArrowRight aria-hidden className="size-4" />
                   </Link>
+                  <a
+                    href="#terbaru"
+                    className="inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-ink-700 transition hover:text-brand-800"
+                  >
+                    Lihat kajian terbaru
+                  </a>
                 </div>
               </div>
 
               <div className="w-full">
-                <HeroPanel items={latestItems.slice(0, 2)} />
+                <HeroPanel item={heroFeatured} />
               </div>
             </div>
           </div>
 
-          {/* Compact navigation strip empat format di bawah hero. */}
-          <nav aria-label="Empat format kajian" className="border-t border-ink-200/80 bg-surface">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-              <div className="flex flex-wrap items-center justify-center gap-3 border-b border-ink-200/70 pb-4 sm:pb-5">
-                {CONTENT_TYPE_ORDER.map((type, index) => {
+          {/* Pintasan empat format: 2x2 di ponsel, 4 kolom di desktop. */}
+          <nav
+            aria-label="Jelajah berdasarkan format"
+            className="border-t border-ink-200/80 bg-white"
+          >
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+              <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {CONTENT_TYPE_ORDER.map((type) => {
                   const section = CONTENT_SECTIONS[type];
-                  const Icon = CONTENT_TYPE_VISUALS[type].icon;
+                  const visual = CONTENT_TYPE_VISUALS[type];
+                  const Icon = visual.icon;
 
                   return (
-                    <Link
-                      key={type}
-                      href={sectionPath(type)}
-                      className="group flex flex-col items-center gap-1.5 rounded-xl px-4 py-3 transition hover:bg-white hover:shadow-soft sm:px-5"
-                    >
-                      <span className="font-display text-xs text-ink-400">0{index + 1}</span>
-                      <Icon
-                        aria-hidden
-                        className="size-4 text-ink-600 transition group-hover:text-brand-700"
-                      />
-                      <span className="max-w-[8rem] text-[13px] font-medium text-ink-700 transition group-hover:text-brand-800">
-                        {section.title}
-                      </span>
-                    </Link>
+                    <li key={type}>
+                      <Link
+                        href={sectionPath(type)}
+                        className="card-lift group flex h-full min-h-24 items-center gap-3 rounded-2xl border border-ink-200/80 bg-surface-soft/60 p-3.5 hover:border-brand-200 hover:bg-white sm:gap-4 sm:p-4"
+                      >
+                        <span
+                          className={`grid size-11 shrink-0 place-items-center rounded-xl ${visual.iconWrap}`}
+                        >
+                          <Icon aria-hidden className="size-5" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-ink-900 group-hover:text-brand-800">
+                            {section.title}
+                          </span>
+                          <span className="mt-0.5 hidden line-clamp-2 text-xs leading-relaxed text-ink-600 sm:block">
+                            {section.description}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </div>
           </nav>
         </section>
@@ -368,80 +429,6 @@ export default async function HomePage() {
               </div>
             )}
           </div>
-        </section>
-
-        {/* Empat pintu */}
-        <section
-          id="kategori"
-          className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 sm:px-6 sm:py-16 lg:px-8 lg:py-20"
-        >
-          <div className="max-w-2xl">
-            <p className="text-[10px] font-semibold tracking-[0.22em] text-brand-600 uppercase">
-              Mulai dari sini
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
-              Empat pintu menuju ilmu
-            </h2>
-            <p className="mt-3 text-ink-600">
-              Pilih format yang paling cocok dengan waktu dan suasana Anda hari ini.
-            </p>
-          </div>
-
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {CONTENT_TYPE_ORDER.map((type) => {
-              const section = CONTENT_SECTIONS[type];
-              const visual = CONTENT_TYPE_VISUALS[type];
-              const Icon = visual.icon;
-              const item = highlights?.[type] ?? null;
-
-              return (
-                <li key={type}>
-                  <Link
-                    href={sectionPath(type)}
-                    className="card-lift group relative flex h-full flex-col overflow-hidden rounded-3xl border border-ink-200/80 bg-white p-5 shadow-soft hover:border-brand-200"
-                  >
-                    <span aria-hidden className={`absolute inset-x-0 top-0 h-1 ${visual.accent}`} />
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`grid size-11 place-items-center rounded-2xl ${visual.iconWrap}`}
-                      >
-                        <Icon aria-hidden className="size-5" />
-                      </span>
-                      <span className="text-[10px] text-ink-400">
-                        0{CONTENT_TYPE_ORDER.indexOf(type) + 1}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-4 text-base font-semibold text-ink-900">{section.title}</h3>
-                    <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-ink-600">
-                      {section.description}
-                    </p>
-
-                    <div className="mt-5 border-t border-ink-100 pt-4">
-                      <p className="text-[10px] font-semibold tracking-[0.14em] text-ink-400 uppercase">
-                        Terbaru
-                      </p>
-                      {item ? (
-                        <p className="mt-1.5 line-clamp-2 text-sm font-medium text-ink-800 transition group-hover:text-brand-700">
-                          {item.title}
-                        </p>
-                      ) : (
-                        <p className="mt-1.5 text-xs text-ink-600">Belum ada konten terbit</p>
-                      )}
-                    </div>
-
-                    <span className="mt-auto inline-flex items-center gap-1 pt-4 text-xs font-semibold text-brand-700">
-                      Lihat semua
-                      <ArrowRight
-                        aria-hidden
-                        className="size-3.5 transition group-hover:translate-x-0.5"
-                      />
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
         </section>
 
         {/* Terbaru */}
