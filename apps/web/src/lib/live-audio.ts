@@ -68,7 +68,7 @@ export const LIVE_ERROR_MESSAGE = 'Siaran sedang tidak mengudara. Lihat jadwal d
 export function playbackErrorMessage(track: Pick<TrackLike, 'slug' | 'isLive'> | null): string {
   if (track && isLiveTrack(track)) return LIVE_ERROR_MESSAGE;
 
-  return 'Audio tidak dapat diputar. Coba buka sumber aslinya.';
+  return 'Audio tidak dapat diputar. Coba lagi beberapa saat.';
 }
 
 /** Lebar progres 0–100; siaran tidak menampilkan progres sama sekali. */

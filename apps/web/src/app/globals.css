@@ -390,6 +390,155 @@
   .content-body .quote-translation {
     @apply mt-2 text-sm leading-relaxed text-ink-700;
   }
+
+  /* Halaman baca artikel bergaya buku (mode novel). */
+  .article-book {
+    --reader-bg: #fffdf8;
+    --reader-ink: #26332f;
+    --reader-border: #e7ece8;
+    background-color: var(--reader-bg);
+    color: var(--reader-ink);
+  }
+
+  .article-book--sepia {
+    --reader-bg: #f4ead5;
+    --reader-ink: #3b2f20;
+    --reader-border: #dfcfae;
+  }
+
+  .article-book--night {
+    --reader-bg: #101c18;
+    --reader-ink: #e8e3d6;
+    --reader-border: #2a3a34;
+  }
+
+  .article-prose {
+    color: var(--reader-ink);
+    font-family: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+    line-height: 1.9;
+    overflow-wrap: anywhere;
+  }
+
+  .article-prose > p:first-of-type::first-letter {
+    float: left;
+    margin: 0.06em 0.12em 0 0;
+    font-size: 3.2em;
+    line-height: 0.82;
+    font-weight: 700;
+    color: var(--color-accent-600);
+  }
+
+  .article-book--night .article-prose > p:first-of-type::first-letter {
+    color: var(--color-accent-400);
+  }
+
+  .article-prose p {
+    margin: 1.15em 0;
+  }
+
+  .article-prose h2 {
+    margin: 2em 0 0.6em;
+    font-size: 1.45em;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .article-prose h3 {
+    margin: 1.7em 0 0.5em;
+    font-size: 1.2em;
+    line-height: 1.35;
+    font-weight: 700;
+  }
+
+  .article-prose h4 {
+    margin: 1.5em 0 0.4em;
+    font-size: 1.05em;
+    font-weight: 700;
+  }
+
+  .article-prose strong {
+    font-weight: 700;
+  }
+
+  .article-prose a {
+    color: var(--color-accent-700);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .article-book--night .article-prose a {
+    color: var(--color-accent-300);
+  }
+
+  .article-prose img {
+    @apply my-7 h-auto max-w-full rounded-xl;
+    border: 1px solid var(--reader-border);
+  }
+
+  .article-prose blockquote {
+    margin: 1.6em 0;
+    padding-left: 1.1em;
+    border-left: 3px solid var(--color-accent-400);
+    font-style: italic;
+    opacity: 0.92;
+  }
+
+  .article-prose ul,
+  .article-prose ol {
+    margin: 1.15em 0;
+    padding-left: 1.5em;
+  }
+
+  .article-prose ul {
+    list-style: disc;
+  }
+
+  .article-prose ol {
+    list-style: decimal;
+  }
+
+  .article-prose li {
+    margin: 0.4em 0;
+  }
+
+  .article-prose hr {
+    margin: 2.2em auto;
+    width: 40%;
+    border: 0;
+    border-top: 1px solid var(--reader-border);
+  }
+
+  .article-prose p[dir='rtl'] {
+    @apply font-serif-arabic text-right text-[1.35em] leading-loose;
+  }
+
+  .article-prose table {
+    @apply my-6 block w-full overflow-x-auto border-collapse text-left text-[0.85em];
+  }
+
+  .article-prose th,
+  .article-prose td {
+    @apply border px-3 py-2 align-top;
+    border-color: var(--reader-border);
+  }
+
+  .article-prose .quote-block {
+    margin: 1.5em 0;
+    border-radius: 1rem;
+    border: 1px solid var(--color-accent-200);
+    background-color: var(--color-accent-50);
+    padding: 0.9em 1.1em;
+    color: #26332f;
+  }
+
+  .article-prose .quote-source {
+    @apply text-xs font-semibold tracking-wide text-accent-800 uppercase;
+  }
+
+  .article-prose .quote-translation {
+    @apply mt-2 text-sm leading-relaxed text-ink-700;
+  }
 }
 
 /* Cetak/unduh PDF artikel: latar putih dan tautan menampilkan alamatnya. */
@@ -404,19 +553,36 @@
     margin: 16mm;
   }
 
-  .content-body {
+  .content-body,
+  .article-prose {
     font-size: 11pt;
     line-height: 1.65;
   }
 
   .content-body img,
-  .content-body table {
+  .content-body table,
+  .article-prose img,
+  .article-prose table {
     break-inside: avoid;
   }
 
-  .content-body a[href^='http']::after {
+  .content-body a[href^='http']::after,
+  .article-prose a[href^='http']::after {
     content: ' (' attr(href) ')';
     font-size: 0.75em;
     word-break: break-all;
+  }
+
+  .article-book,
+  .article-book--sepia,
+  .article-book--night {
+    --reader-bg: #ffffff;
+    --reader-ink: #000000;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .article-prose > p:first-of-type::first-letter {
+    color: #000000 !important;
   }
 }

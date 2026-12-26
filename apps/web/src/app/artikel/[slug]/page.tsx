@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-import { ContentDetailPage } from '@/components/public/content-detail-page';
+import { ArticleDetailPage } from '@/components/public/article-detail-page';
 import { contentMetadata } from '@/lib/seo';
 
 // HTML detail disimpan sebagai ISR; perubahan konten masuk lewat tag revalidasi.
@@ -25,5 +25,5 @@ export async function generateMetadata({
 export default async function ArtikelDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
 
-  return <ContentDetailPage type="ARTICLE" slug={slug} />;
+  return <ArticleDetailPage slug={slug} />;
 }

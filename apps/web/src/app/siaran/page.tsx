@@ -1,6 +1,7 @@
 import {
   BROADCAST_TIMEZONE_LABEL,
   DAY_OF_WEEK_LABELS,
+  isHttpsUrl,
   type PublicBroadcastSchedule,
   type PublicLive,
 } from '@webdakwah/shared';
@@ -144,7 +145,9 @@ export default async function SiaranPage() {
   const special = live?.schedules.filter((schedule) => schedule.date !== null) ?? [];
   const status = STATUS_COPY[live?.liveStatus ?? 'UNKNOWN'];
   const canPlay = Boolean(live?.isEnabled && live.streamUrl);
-  const isExternal = live?.playMode !== 'EMBED';
+  // Utamakan pemutar di halaman web. Hanya alamat http:// yang terpaksa
+  // dibuka di tab baru karena browser memblokir audio http di halaman https.
+  const canEmbed = Boolean(canPlay && live?.streamUrl && isHttpsUrl(live.streamUrl));
   const scheduleHint = describeBroadcastSchedule(now, live?.schedules ?? []);
   const todayWeekday = toWibDate(now).weekday;
   const isLive = live?.liveStatus === 'LIVE';
@@ -244,7 +247,13 @@ export default async function SiaranPage() {
             ) : null}
 
             {canPlay && live?.streamUrl ? (
-              isExternal ? (
+              canEmbed ? (
+                <LiveAudioPlayer
+                  src={live.streamUrl}
+                  title={live.title}
+                  description={live.description}
+                />
+              ) : (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
                     <span className="relative grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-900 text-accent-300">
@@ -257,7 +266,8 @@ export default async function SiaranPage() {
                     <div>
                       <p className="text-sm font-semibold text-ink-900">Dengarkan langsung</p>
                       <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
-                        Siaran dibuka di website radio mitra pada tab baru.
+                        Alamat siaran memakai http:// sehingga browser hanya mengizinkannya di tab
+                        baru.
                       </p>
                     </div>
                   </div>
@@ -272,8 +282,6 @@ export default async function SiaranPage() {
                     <ExternalLink aria-hidden className="size-4" />
                   </a>
                 </div>
-              ) : (
-                <LiveAudioPlayer src={live.streamUrl} title={live.title} />
               )
             ) : (
               <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-ink-200 bg-surface-soft p-4 sm:flex-row sm:items-center sm:justify-between">

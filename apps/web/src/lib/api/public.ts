@@ -118,8 +118,15 @@ async function fetchParsed<T>(
   }
 }
 
-export async function getPublicList(type: ContentType, page: number): Promise<PublicContentList> {
-  return fetchParsed(`/public/contents?type=${type}&page=${page}`, publicContentListSchema);
+export async function getPublicList(
+  type: ContentType,
+  page: number,
+  pageSize?: number,
+): Promise<PublicContentList> {
+  const params = new URLSearchParams({ type, page: String(page) });
+  if (pageSize) params.set('pageSize', String(pageSize));
+
+  return fetchParsed(`/public/contents?${params.toString()}`, publicContentListSchema);
 }
 
 export async function getPublicListByFilter(

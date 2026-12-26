@@ -245,7 +245,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
           setError(
             isLiveTrack(track ?? { slug: '' })
               ? playbackErrorMessage(track)
-              : 'Audio tidak dapat dimuat. Coba buka sumber aslinya.',
+              : 'Audio tidak dapat dimuat. Coba lagi beberapa saat.',
           );
           setIsPlaying(false);
           setIsBuffering(false);

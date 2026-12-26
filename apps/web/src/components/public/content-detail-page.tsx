@@ -3,7 +3,7 @@ import { ArrowLeft, ExternalLink, Play, RefreshCw, ShieldCheck } from 'lucide-re
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { PublicApiError, getPublicContent } from '@/lib/api/public';
+import { PublicApiError, getPublicContent, getPublicList } from '@/lib/api/public';
 import { renderBodyHtml } from '@/lib/body-html';
 import { CONTENT_SECTIONS, contentPath, sectionPath } from '@/lib/content-routes';
 import { CONTENT_TYPE_VISUALS, domainFromUrl } from '@/lib/content-visuals';
@@ -12,6 +12,7 @@ import { estimateReadingMinutes } from '@/lib/reading-time';
 import { canonicalContentUrl } from '@/lib/share';
 
 import { AudioDetailPlayer } from './audio-detail-player';
+import type { AudioTrack } from './audio-provider';
 import { BookmarkButton } from './bookmark-button';
 import { PrintButton } from './print-button';
 import { SiteFooter } from './site-footer';
@@ -59,6 +60,33 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
     ? canonicalContentUrl(content.type, content.slug, process.env.NEXT_PUBLIC_SITE_URL)
     : null;
   const readingMinutes = content?.type === 'ARTICLE' ? estimateReadingMinutes(content.body) : null;
+
+  let audioPlaylist: AudioTrack[] = [];
+
+  if (content?.type === 'AUDIO') {
+    try {
+      const list = await getPublicList('AUDIO', 1, 50);
+
+      audioPlaylist = list.items
+        .filter((item) => Boolean(item.mediaUrl))
+        .map((item) => ({
+          slug: item.slug,
+          title: item.title,
+          speaker: item.speaker?.name ?? item.author.fullName ?? 'Tim WebDakwah',
+          src: item.mediaUrl as string,
+        }));
+    } catch {
+      audioPlaylist = [];
+    }
+  }
+
+  const showMediaAction = Boolean(
+    content?.mediaUrl &&
+      (content.type === 'LINK' ||
+        (content.type === 'VIDEO' &&
+          !getVideoEmbed(content.mediaUrl) &&
+          !isDirectVideoFileUrl(content.mediaUrl))),
+  );
 
   return (
     <div className="min-h-dvh bg-white print:bg-white">
@@ -210,6 +238,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                       speaker: byline,
                       src: content.mediaUrl,
                     }}
+                    playlist={audioPlaylist}
                   />
                 ) : null}
 
@@ -235,9 +264,9 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                     className="content-body mt-7 text-base leading-relaxed text-ink-800"
                     dangerouslySetInnerHTML={{ __html: renderBodyHtml(content.body) }}
                   />
-                ) : content.type !== 'ARTICLE' && content.mediaUrl ? (
+                ) : showMediaAction && content.mediaUrl ? (
                   <p className="mt-7 rounded-2xl bg-surface-soft px-4 py-3.5 text-sm leading-relaxed text-ink-600">
-                    Konten ini berupa tautan media. Gunakan tombol sumber untuk membukanya.
+                    Konten ini berupa tautan rujukan. Gunakan tombol rujukan untuk membukanya.
                   </p>
                 ) : null}
 
@@ -270,7 +299,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                   </section>
                 ) : null}
 
-                {content.mediaUrl ? (
+                {showMediaAction && content.mediaUrl ? (
                   <div className="mt-8 lg:hidden print:hidden">
                     <a
                       href={content.mediaUrl}
@@ -281,11 +310,9 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                       <ExternalLink aria-hidden className="size-4 shrink-0" />
                       {MEDIA_ACTION_LABELS[content.type]}
                     </a>
-                    {content.type !== 'ARTICLE' ? (
-                      <p className="mt-2 text-xs text-ink-600">
-                        Anda akan diarahkan ke website lain.
-                      </p>
-                    ) : null}
+                    <p className="mt-2 text-xs text-ink-600">
+                      Anda akan diarahkan ke website lain.
+                    </p>
                   </div>
                 ) : null}
               </div>
@@ -325,7 +352,7 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                     ) : null}
                   </dl>
 
-                  {content.mediaUrl ? (
+                  {showMediaAction && content.mediaUrl ? (
                     <div className="mt-5 hidden border-t border-ink-200/80 pt-4 lg:block">
                       <a
                         href={content.mediaUrl}
@@ -336,13 +363,10 @@ export async function ContentDetailPage({ type, slug }: { type: ContentType; slu
                         <ExternalLink aria-hidden className="size-4 shrink-0" />
                         {MEDIA_ACTION_LABELS[content.type]}
                       </a>
-                      {content.type !== 'ARTICLE' ? (
-                        <p className="mt-2 text-center text-[11px] text-ink-600">
-                          {content.type === 'LINK'
-                            ? `${domainFromUrl(content.mediaUrl) ?? 'Sumber eksternal'} · Membuka website lain`
-                            : 'Membuka website lain'}
-                        </p>
-                      ) : null}
+                      <p className="mt-2 text-center text-[11px] text-ink-600">
+                        {domainFromUrl(content.mediaUrl) ?? 'Sumber eksternal'} · Membuka website
+                        lain
+                      </p>
                     </div>
                   ) : null}
 
